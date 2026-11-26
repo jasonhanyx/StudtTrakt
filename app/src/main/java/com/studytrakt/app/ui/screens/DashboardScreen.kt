@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,12 +46,15 @@ import androidx.compose.ui.unit.dp
 import com.studytrakt.app.data.LectureEntity
 import com.studytrakt.app.data.LectureStatus
 import com.studytrakt.app.data.StudyHistoryEntity
+import com.studytrakt.app.data.StudySessionEntity
 import com.studytrakt.app.data.SubjectWithLectures
 import com.studytrakt.app.ui.ContinueStudyingItem
 import com.studytrakt.app.ui.DashboardState
+import com.studytrakt.app.ui.components.ActiveStudySessionBanner
 import com.studytrakt.app.ui.components.StatusBadge
 import com.studytrakt.app.ui.components.StatusPickerBottomSheet
 import com.studytrakt.app.ui.components.SubjectEditorDialog
+import com.studytrakt.app.ui.components.TraktAsyncImage
 import com.studytrakt.app.ui.components.TraktProgressBar
 import com.studytrakt.app.ui.components.formatTimestamp
 import com.studytrakt.app.ui.theme.BgCard
@@ -59,13 +64,25 @@ import com.studytrakt.app.ui.theme.TextMuted
 import com.studytrakt.app.ui.theme.TextPrimary
 import com.studytrakt.app.ui.theme.TextSecondary
 import com.studytrakt.app.ui.theme.TraktRed
-import com.studytrakt.app.ui.theme.accentColor
 
 @Composable
 fun DashboardScreen(
     state: DashboardState,
+    activeSession: StudySessionEntity?,
+    onStopSession: () -> Unit,
     onOpenSubject: (Long) -> Unit,
-    onAddSubject: (name: String, desc: String, teacher: String, semester: String, colorHex: Long) -> Unit,
+    onOpenEpisode: (Long) -> Unit,
+    onAddSubject: (
+        name: String,
+        desc: String,
+        teacher: String,
+        assistant: String,
+        department: String,
+        semester: String,
+        colorHex: Long,
+        posterUri: String?,
+        backdropUri: String?
+    ) -> Unit,
     onChangeLectureStatus: (Long, LectureStatus) -> Unit
 ) {
     var showAddSubject by remember { mutableStateOf(false) }
@@ -73,7 +90,7 @@ fun DashboardScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
@@ -82,13 +99,13 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "StudyTrakt",
                         style = MaterialTheme.typography.headlineLarge
                     )
                     Text(
-                        text = "Track subjects like your favorite series",
+                        text = "Subjects as series · Lectures as episodes",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -102,6 +119,15 @@ fun DashboardScreen(
                     Spacer(Modifier.width(6.dp))
                     Text("Add Subject")
                 }
+            }
+        }
+
+        if (activeSession != null) {
+            item {
+                ActiveStudySessionBanner(
+                    session = activeSession,
+                    onStop = onStopSession
+                )
             }
         }
 
@@ -122,7 +148,7 @@ fun DashboardScreen(
                         items(state.continueStudying, key = { "${it.subject.id}_${it.lecture.id}" }) { item ->
                             ContinueStudyingCard(
                                 item = item,
-                                onOpenSubject = { onOpenSubject(item.subject.id) },
+                                onOpenEpisode = { onOpenEpisode(item.lecture.id) },
                                 onChangeStatus = { statusPickerLecture = item.lecture }
                             )
                         }
@@ -132,16 +158,10 @@ fun DashboardScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Your Subjects (${state.subjects.size})",
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
+            Text(
+                text = "Your Subjects (${state.subjects.size})",
+                style = MaterialTheme.typography.titleLarge
+            )
         }
 
         if (state.subjects.isEmpty()) {
@@ -177,7 +197,10 @@ fun DashboardScreen(
                         style = MaterialTheme.typography.titleLarge
                     )
                     state.recentHistory.forEach { event ->
-                        RecentActivityRow(event = event)
+                        RecentActivityRow(
+                            event = event,
+                            onClick = { onOpenEpisode(event.lectureId) }
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
                     }
                 }
@@ -188,8 +211,8 @@ fun DashboardScreen(
     if (showAddSubject) {
         SubjectEditorDialog(
             onDismiss = { showAddSubject = false },
-            onSave = { name, desc, teacher, semester, color ->
-                onAddSubject(name, desc, teacher, semester, color)
+            onSave = { name, desc, teacher, assistant, department, semester, color, posterUri, backdropUri ->
+                onAddSubject(name, desc, teacher, assistant, department, semester, color, posterUri, backdropUri)
                 showAddSubject = false
             }
         )
@@ -248,16 +271,16 @@ private fun OverallProgressCard(state: DashboardState) {
 @Composable
 private fun ContinueStudyingCard(
     item: ContinueStudyingItem,
-    onOpenSubject: () -> Unit,
+    onOpenEpisode: () -> Unit,
     onChangeStatus: () -> Unit
 ) {
     val accent = Color(item.subject.coverColorHex)
     Surface(
-        onClick = onOpenSubject,
+        onClick = onOpenEpisode,
         shape = RoundedCornerShape(14.dp),
         color = BgCard,
         border = BorderStroke(1.dp, BorderSubtle),
-        modifier = Modifier.width(240.dp)
+        modifier = Modifier.width(248.dp)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -326,39 +349,81 @@ private fun SubjectPosterCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
-                    .background(posterColor.copy(alpha = 0.88f))
-                    .padding(12.dp)
+                    .height(120.dp)
             ) {
-                if (item.subject.semester.isNotBlank()) {
+                TraktAsyncImage(
+                    imageUri = item.subject.posterUri,
+                    fallbackColor = posterColor,
+                    contentDescription = item.subject.name,
+                    targetWidthPx = 400,
+                    targetHeightPx = 300,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.65f))
+                            )
+                        )
+                        .padding(10.dp)
+                ) {
+                    if (item.subject.semester.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.Black.copy(alpha = 0.45f),
+                            modifier = Modifier.align(Alignment.TopStart)
+                        ) {
+                            Text(
+                                text = item.subject.semester,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    item.subject.rating?.let { rating ->
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.Black.copy(alpha = 0.5f),
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "$rating",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color.Black.copy(alpha = 0.35f),
-                        modifier = Modifier.align(Alignment.TopStart)
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.Black.copy(alpha = 0.55f),
+                        modifier = Modifier.align(Alignment.BottomEnd)
                     ) {
                         Text(
-                            text = item.subject.semester,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            text = "${item.completionPercent}%",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Black.copy(alpha = 0.45f),
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                ) {
-                    Text(
-                        text = "${item.completionPercent}%",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
                 }
             }
             Column(
@@ -372,7 +437,7 @@ private fun SubjectPosterCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${item.completedLectures}/${item.totalLectures} lectures",
+                    text = "${item.seasons.size}S · ${item.completedLectures}/${item.totalLectures} eps",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
@@ -386,8 +451,12 @@ private fun SubjectPosterCard(
 }
 
 @Composable
-private fun RecentActivityRow(event: StudyHistoryEntity) {
+private fun RecentActivityRow(
+    event: StudyHistoryEntity,
+    onClick: () -> Unit
+) {
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = BgCard,
         border = BorderStroke(1.dp, BorderSubtle),
@@ -456,7 +525,7 @@ private fun EmptySubjectsCard(onAddSubject: () -> Unit) {
                 color = TextPrimary
             )
             Text(
-                text = "Add your first university subject to start tracking lectures like episodes.",
+                text = "Add your first university subject to start tracking seasons and episodes.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextMuted
             )

@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -39,7 +37,8 @@ import com.studytrakt.app.ui.theme.TraktRed
 fun HistoryScreen(
     history: List<StudyHistoryEntity>,
     selectedFilter: LectureStatus?,
-    onSelectFilter: (LectureStatus?) -> Unit
+    onSelectFilter: (LectureStatus?) -> Unit,
+    onOpenEpisode: (Long) -> Unit
 ) {
     val filters = listOf(
         null to "All Activities",
@@ -51,7 +50,7 @@ fun HistoryScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -61,7 +60,7 @@ fun HistoryScreen(
                     style = MaterialTheme.typography.headlineLarge
                 )
                 Text(
-                    text = "Every status change and rewatch logged chronologically",
+                    text = "Tap any event to open the episode",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -99,7 +98,7 @@ fun HistoryScreen(
                     ) {
                         Text("No activity recorded", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Update a lecture's status to see your study timeline here.",
+                            "Update an episode's status to see your study timeline here.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextMuted
                         )
@@ -108,15 +107,22 @@ fun HistoryScreen(
             }
         } else {
             items(history, key = { it.id }) { event ->
-                HistoryEventCard(event = event)
+                HistoryEventCard(
+                    event = event,
+                    onClick = { onOpenEpisode(event.lectureId) }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HistoryEventCard(event: StudyHistoryEntity) {
+private fun HistoryEventCard(
+    event: StudyHistoryEntity,
+    onClick: () -> Unit
+) {
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = BgCard,
         border = BorderStroke(1.dp, BorderSubtle),
@@ -131,8 +137,9 @@ private fun HistoryEventCard(event: StudyHistoryEntity) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val seasonLabel = event.seasonNumber?.let { " · S${it.toString().padStart(2, '0')}" } ?: ""
                 Text(
-                    text = event.subjectName,
+                    text = "${event.subjectName}$seasonLabel",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary,
                     maxLines = 1,

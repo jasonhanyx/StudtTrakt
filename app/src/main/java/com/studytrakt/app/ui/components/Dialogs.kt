@@ -1,5 +1,8 @@
 package com.studytrakt.app.ui.components
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,24 +18,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,11 +54,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.studytrakt.app.data.LectureEntity
 import com.studytrakt.app.data.LectureStatus
+import com.studytrakt.app.data.SeasonEntity
+import com.studytrakt.app.data.SourceLinkEntity
 import com.studytrakt.app.data.SubjectEntity
 import com.studytrakt.app.ui.theme.BgCard
 import com.studytrakt.app.ui.theme.BgElevated
@@ -56,18 +72,84 @@ import com.studytrakt.app.ui.theme.TextPrimary
 import com.studytrakt.app.ui.theme.TextSecondary
 import com.studytrakt.app.ui.theme.TraktRed
 import com.studytrakt.app.ui.theme.accentColor
+import kotlin.math.roundToInt
+
+@Composable
+fun ImagePickerField(
+    label: String,
+    value: String?,
+    onValueChange: (String?) -> Unit
+) {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+            }
+            onValueChange(uri.toString())
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = value ?: "",
+                onValueChange = { onValueChange(it.ifBlank { null }) },
+                placeholder = { Text("Image URL or pick from device") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                trailingIcon = {
+                    if (!value.isNullOrBlank()) {
+                        IconButton(onClick = { onValueChange(null) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove image")
+                        }
+                    }
+                }
+            )
+            OutlinedButton(
+                onClick = { launcher.launch(arrayOf("image/*")) },
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Default.Image, contentDescription = "Pick image", modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SubjectEditorDialog(
     initialSubject: SubjectEntity? = null,
     onDismiss: () -> Unit,
-    onSave: (name: String, description: String, teacher: String, semester: String, colorHex: Long) -> Unit
+    onSave: (
+        name: String,
+        description: String,
+        teacher: String,
+        assistant: String,
+        department: String,
+        semester: String,
+        colorHex: Long,
+        posterUri: String?,
+        backdropUri: String?
+    ) -> Unit
 ) {
     var name by remember { mutableStateOf(initialSubject?.name ?: "") }
     var description by remember { mutableStateOf(initialSubject?.description ?: "") }
     var teacher by remember { mutableStateOf(initialSubject?.teacherName ?: "") }
+    var assistant by remember { mutableStateOf(initialSubject?.assistantName ?: "") }
+    var department by remember { mutableStateOf(initialSubject?.department ?: "") }
     var semester by remember { mutableStateOf(initialSubject?.semester ?: "") }
+    var posterUri by remember { mutableStateOf(initialSubject?.posterUri) }
+    var backdropUri by remember { mutableStateOf(initialSubject?.backdropUri) }
     var selectedColor by remember {
         mutableLongStateOf(initialSubject?.coverColorHex ?: SubjectPosterPalette.first())
     }
@@ -82,7 +164,10 @@ fun SubjectEditorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -91,28 +176,52 @@ fun SubjectEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    value = department,
+                    onValueChange = { department = it },
+                    label = { Text("Department / Category (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
                     value = semester,
                     onValueChange = { semester = it },
-                    label = { Text("Semester / Season (optional)") },
+                    label = { Text("Academic Semester (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = teacher,
                     onValueChange = { teacher = it },
-                    label = { Text("Teacher (optional)") },
+                    label = { Text("Doctor / Instructor (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = assistant,
+                    onValueChange = { assistant = it },
+                    label = { Text("Assistant / TA (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Description (optional)") },
+                    label = { Text("Overview / Description (optional)") },
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
+                ImagePickerField(
+                    label = "Poster Image (optional)",
+                    value = posterUri,
+                    onValueChange = { posterUri = it }
+                )
+                ImagePickerField(
+                    label = "Backdrop Image (optional)",
+                    value = backdropUri,
+                    onValueChange = { backdropUri = it }
+                )
                 Text(
-                    text = "Poster Color",
+                    text = "Accent Color",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary
                 )
@@ -124,7 +233,7 @@ fun SubjectEditorDialog(
                         val isSelected = selectedColor == hex
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(30.dp)
                                 .clip(CircleShape)
                                 .background(Color(hex))
                                 .border(
@@ -150,8 +259,83 @@ fun SubjectEditorDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, description, teacher, semester, selectedColor) },
+                onClick = {
+                    onSave(name, description, teacher, assistant, department, semester, selectedColor, posterUri, backdropUri)
+                },
                 enabled = name.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = TraktRed)
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+fun SeasonEditorDialog(
+    initialSeason: SeasonEntity? = null,
+    suggestedNumber: Int = 1,
+    onDismiss: () -> Unit,
+    onSave: (number: Int, title: String, description: String, posterUri: String?) -> Unit
+) {
+    var numberText by remember { mutableStateOf((initialSeason?.number ?: suggestedNumber).toString()) }
+    var title by remember { mutableStateOf(initialSeason?.title ?: "Season $suggestedNumber") }
+    var description by remember { mutableStateOf(initialSeason?.description ?: "") }
+    var posterUri by remember { mutableStateOf(initialSeason?.posterUri) }
+    val parsedNum = numberText.toIntOrNull()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgSurface,
+        title = {
+            Text(
+                text = if (initialSeason == null) "New Season" else "Edit Season",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = numberText,
+                    onValueChange = { numberText = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Season Number *") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Season Title *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description (optional)") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ImagePickerField(
+                    label = "Season Poster (optional)",
+                    value = posterUri,
+                    onValueChange = { posterUri = it }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(parsedNum ?: suggestedNumber, title, description, posterUri) },
+                enabled = title.isNotBlank() && parsedNum != null && parsedNum > 0,
                 colors = ButtonDefaults.buttonColors(containerColor = TraktRed)
             ) {
                 Text("Save")
@@ -170,7 +354,16 @@ fun LectureEditorDialog(
     initialLecture: LectureEntity? = null,
     suggestedNumber: Int = 1,
     onDismiss: () -> Unit,
-    onSave: (number: Int, title: String, durationMinutes: Int?) -> Unit
+    onSave: (
+        number: Int,
+        title: String,
+        durationMinutes: Int?,
+        overview: String,
+        instructor: String,
+        assistant: String,
+        thumbnailUri: String?,
+        attachmentNote: String
+    ) -> Unit
 ) {
     var numberText by remember {
         mutableStateOf((initialLecture?.number ?: suggestedNumber).toString())
@@ -179,6 +372,11 @@ fun LectureEditorDialog(
     var durationText by remember {
         mutableStateOf(initialLecture?.durationMinutes?.toString() ?: "")
     }
+    var overview by remember { mutableStateOf(initialLecture?.overview ?: "") }
+    var instructor by remember { mutableStateOf(initialLecture?.instructorName ?: "") }
+    var assistant by remember { mutableStateOf(initialLecture?.assistantName ?: "") }
+    var thumbnailUri by remember { mutableStateOf(initialLecture?.thumbnailUri) }
+    var attachmentNote by remember { mutableStateOf(initialLecture?.attachmentNote ?: "") }
 
     val parsedNumber = numberText.toIntOrNull()
 
@@ -187,16 +385,19 @@ fun LectureEditorDialog(
         containerColor = BgSurface,
         title = {
             Text(
-                text = if (initialLecture == null) "Add Lecture" else "Edit Lecture",
+                text = if (initialLecture == null) "Add Episode" else "Edit Episode",
                 style = MaterialTheme.typography.titleLarge
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = numberText,
                     onValueChange = { numberText = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Lecture Number *") },
+                    label = { Text("Episode Number *") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -216,6 +417,39 @@ fun LectureEditorDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedTextField(
+                    value = overview,
+                    onValueChange = { overview = it },
+                    label = { Text("Overview (optional)") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = instructor,
+                    onValueChange = { instructor = it },
+                    label = { Text("Doctor / Instructor (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = assistant,
+                    onValueChange = { assistant = it },
+                    label = { Text("Assistant / TA (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ImagePickerField(
+                    label = "Episode Thumbnail (optional)",
+                    value = thumbnailUri,
+                    onValueChange = { thumbnailUri = it }
+                )
+                OutlinedTextField(
+                    value = attachmentNote,
+                    onValueChange = { attachmentNote = it },
+                    label = { Text("Attachment / File ref (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
@@ -223,9 +457,148 @@ fun LectureEditorDialog(
                 onClick = {
                     val num = parsedNumber ?: suggestedNumber
                     val dur = durationText.toIntOrNull()?.takeIf { it > 0 }
-                    onSave(num, title, dur)
+                    onSave(num, title, dur, overview, instructor, assistant, thumbnailUri, attachmentNote)
                 },
                 enabled = title.isNotBlank() && parsedNumber != null && parsedNumber > 0,
+                colors = ButtonDefaults.buttonColors(containerColor = TraktRed)
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SourceLinkEditorDialog(
+    initialLink: SourceLinkEntity? = null,
+    onDismiss: () -> Unit,
+    onSave: (title: String, url: String, kind: String) -> Unit
+) {
+    var title by remember { mutableStateOf(initialLink?.title ?: "") }
+    var url by remember { mutableStateOf(initialLink?.url ?: "") }
+    var kind by remember { mutableStateOf(initialLink?.kind ?: "VIDEO") }
+    val kinds = listOf("VIDEO", "PDF", "SLIDES", "WEB", "LINK")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgSurface,
+        title = {
+            Text(
+                text = if (initialLink == null) "Add Source Link" else "Edit Source Link",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title (e.g. Lecture Video, Slides) *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("URL *") },
+                    placeholder = { Text("https://...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Type", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    kinds.forEach { k ->
+                        FilterChip(
+                            selected = kind == k,
+                            onClick = { kind = k },
+                            label = { Text(k) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(title, url, kind) },
+                enabled = title.isNotBlank() && url.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = TraktRed)
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+fun RatingAndNotesDialog(
+    title: String,
+    initialRating: Float?,
+    initialNotes: String,
+    onDismiss: () -> Unit,
+    onSave: (rating: Float?, notes: String) -> Unit
+) {
+    var hasRating by remember { mutableStateOf(initialRating != null) }
+    var sliderValue by remember { mutableFloatStateOf(initialRating ?: 8f) }
+    var notes by remember { mutableStateOf(initialNotes) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgSurface,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (hasRating) "Rating: ${(sliderValue * 2).roundToInt() / 2f} / 10" else "Unrated",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    TextButton(onClick = { hasRating = !hasRating }) {
+                        Text(if (hasRating) "Clear" else "Set Rating")
+                    }
+                }
+                if (hasRating) {
+                    Slider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        valueRange = 0f..10f,
+                        steps = 19,
+                        colors = SliderDefaults.colors(thumbColor = TraktRed, activeTrackColor = TraktRed)
+                    )
+                }
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Personal Notes") },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val finalRating = if (hasRating) (sliderValue * 2).roundToInt() / 2f else null
+                    onSave(finalRating, notes)
+                },
                 colors = ButtonDefaults.buttonColors(containerColor = TraktRed)
             ) {
                 Text("Save")

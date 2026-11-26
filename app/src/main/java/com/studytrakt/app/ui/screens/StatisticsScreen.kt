@@ -27,24 +27,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.studytrakt.app.data.StudySessionEntity
 import com.studytrakt.app.data.SubjectWithLectures
 import com.studytrakt.app.ui.DayActivity
 import com.studytrakt.app.ui.StatisticsState
+import com.studytrakt.app.ui.components.ActiveStudySessionBanner
 import com.studytrakt.app.ui.components.TraktProgressBar
-import com.studytrakt.app.ui.components.formatMinutes
+import com.studytrakt.app.ui.components.formatDurationSeconds
 import com.studytrakt.app.ui.theme.BgCard
 import com.studytrakt.app.ui.theme.BgElevated
 import com.studytrakt.app.ui.theme.BorderSubtle
 import com.studytrakt.app.ui.theme.StatusCompleted
+import com.studytrakt.app.ui.theme.StatusRewatch
+import com.studytrakt.app.ui.theme.StatusStudied
+import com.studytrakt.app.ui.theme.StatusWatched
 import com.studytrakt.app.ui.theme.TextMuted
 import com.studytrakt.app.ui.theme.TextSecondary
 import com.studytrakt.app.ui.theme.TraktRed
 
 @Composable
-fun StatisticsScreen(state: StatisticsState) {
+fun StatisticsScreen(
+    state: StatisticsState,
+    activeSession: StudySessionEntity?,
+    onStopSession: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -54,8 +63,17 @@ fun StatisticsScreen(state: StatisticsState) {
                     style = MaterialTheme.typography.headlineLarge
                 )
                 Text(
-                    text = "Overview of your academic progress",
+                    text = "Accurate totals and recorded study sessions",
                     style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
+        if (activeSession != null) {
+            item {
+                ActiveStudySessionBanner(
+                    session = activeSession,
+                    onStop = onStopSession
                 )
             }
         }
@@ -67,12 +85,17 @@ fun StatisticsScreen(state: StatisticsState) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatMetricCard(
-                        label = "Total Subjects",
+                        label = "Subjects",
                         value = state.totalSubjects.toString(),
                         modifier = Modifier.weight(1f)
                     )
                     StatMetricCard(
-                        label = "Total Lectures",
+                        label = "Seasons",
+                        value = state.totalSeasons.toString(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatMetricCard(
+                        label = "Episodes",
                         value = state.totalLectures.toString(),
                         modifier = Modifier.weight(1f)
                     )
@@ -82,14 +105,14 @@ fun StatisticsScreen(state: StatisticsState) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatMetricCard(
-                        label = "Completed",
-                        value = "${state.completedLectures} (${state.overallPercent}%)",
+                        label = "Completion",
+                        value = "${state.overallPercent}%",
                         accent = StatusCompleted,
                         modifier = Modifier.weight(1f)
                     )
                     StatMetricCard(
-                        label = "Study Time",
-                        value = if (state.completedStudyMinutes > 0) formatMinutes(state.completedStudyMinutes) else "—",
+                        label = "Recorded Study Time",
+                        value = if (state.totalStudySeconds > 0) formatDurationSeconds(state.totalStudySeconds) else "0m",
                         accent = TraktRed,
                         modifier = Modifier.weight(1f)
                     )
@@ -98,12 +121,27 @@ fun StatisticsScreen(state: StatisticsState) {
         }
 
         item {
-            WeeklyActivityCard(days = state.weeklyActivity)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatusCountPill("Watched", state.watchedCount, StatusWatched, Modifier.weight(1f))
+                StatusCountPill("Studied", state.studiedCount, StatusStudied, Modifier.weight(1f))
+                StatusCountPill("Done", state.completedCount, StatusCompleted, Modifier.weight(1f))
+                StatusCountPill("Rewatch", state.rewatchCount, StatusRewatch, Modifier.weight(1f))
+            }
+        }
+
+        item {
+            WeeklyActivityCard(
+                days = state.weeklyActivity,
+                monthlyTotal = state.monthlyActivityCount
+            )
         }
 
         item {
             Text(
-                text = "Subject Progress",
+                text = "Subject & Season Progress",
                 style = MaterialTheme.typography.titleLarge
             )
         }
@@ -117,7 +155,7 @@ fun StatisticsScreen(state: StatisticsState) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Add subjects and lectures to see subject-specific progress.",
+                        text = "Add subjects and episodes to see progress breakdown.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextMuted,
                         modifier = Modifier.padding(20.dp)
@@ -146,17 +184,19 @@ private fun StatMetricCard(
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = accent,
                 fontWeight = FontWeight.Bold
             )
@@ -165,7 +205,44 @@ private fun StatMetricCard(
 }
 
 @Composable
-private fun WeeklyActivityCard(days: List<DayActivity>) {
+private fun StatusCountPill(
+    label: String,
+    count: Int,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = BgCard,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                color = accent,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeeklyActivityCard(
+    days: List<DayActivity>,
+    monthlyTotal: Int
+) {
     val maxCount = (days.maxOfOrNull { it.count } ?: 1).coerceAtLeast(1)
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -187,8 +264,8 @@ private fun WeeklyActivityCard(days: List<DayActivity>) {
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = "${days.sumOf { it.count }} events",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "7d: ${days.sumOf { it.count }} · 30d: $monthlyTotal",
+                    style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
             }
@@ -270,6 +347,28 @@ private fun SubjectProgressRow(item: SubjectWithLectures) {
                 progress = item.completionFraction,
                 color = color
             )
+            item.orderedSeasons.forEach { seasonData ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "S${seasonData.season.number.toString().padStart(2, '0')} · ${seasonData.season.title}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${seasonData.completedLectures}/${seasonData.totalLectures}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+                }
+            }
         }
     }
 }

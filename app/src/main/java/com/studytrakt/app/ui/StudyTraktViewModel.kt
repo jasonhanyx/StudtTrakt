@@ -3,10 +3,14 @@ package com.studytrakt.app.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.studytrakt.app.data.EpisodeDetailsData
 import com.studytrakt.app.data.LectureEntity
 import com.studytrakt.app.data.LectureStatus
+import com.studytrakt.app.data.SeasonEntity
+import com.studytrakt.app.data.SourceLinkEntity
 import com.studytrakt.app.data.StudyHistoryEntity
 import com.studytrakt.app.data.StudyRepository
+import com.studytrakt.app.data.StudySessionEntity
 import com.studytrakt.app.data.SubjectEntity
 import com.studytrakt.app.data.SubjectWithLectures
 import kotlinx.coroutines.flow.Flow
@@ -34,11 +38,16 @@ data class DayActivity(
 
 data class StatisticsState(
     val totalSubjects: Int = 0,
+    val totalSeasons: Int = 0,
     val totalLectures: Int = 0,
-    val completedLectures: Int = 0,
+    val watchedCount: Int = 0,
+    val studiedCount: Int = 0,
+    val completedCount: Int = 0,
+    val rewatchCount: Int = 0,
     val overallPercent: Int = 0,
-    val completedStudyMinutes: Int = 0,
+    val totalStudySeconds: Long = 0L,
     val weeklyActivity: List<DayActivity> = emptyList(),
+    val monthlyActivityCount: Int = 0,
     val subjectProgress: List<SubjectWithLectures> = emptyList()
 )
 
@@ -52,6 +61,9 @@ data class DashboardState(
 )
 
 class StudyTraktViewModel(private val repository: StudyRepository) : ViewModel() {
+
+    val activeSession: StateFlow<StudySessionEntity?> = repository.activeSession
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val dashboardState: StateFlow<DashboardState> = combine(
         repository.subjectsWithLectures,
@@ -68,7 +80,7 @@ class StudyTraktViewModel(private val repository: StudyRepository) : ViewModel()
                 ?: sorted.firstOrNull { it.status == LectureStatus.WATCHED }
                 ?: sorted.firstOrNull { it.status == LectureStatus.PLAN_TO_STUDY }
             candidate?.let { ContinueStudyingItem(swl.subject, it) }
-        }.take(4)
+        }.take(6)
 
         DashboardState(
             subjects = subjects,
@@ -92,15 +104,23 @@ class StudyTraktViewModel(private val repository: StudyRepository) : ViewModel()
 
     val statisticsState: StateFlow<StatisticsState> = combine(
         repository.subjectsWithLectures,
-        repository.history
-    ) { subjects, history ->
+        repository.history,
+        repository.studySessions
+    ) { subjects, history, sessions ->
         val totalSubjects = subjects.size
-        val totalLectures = subjects.sumOf { it.totalLectures }
-        val completedLectures = subjects.sumOf { it.completedLectures }
-        val overallPercent = if (totalLectures == 0) 0 else (completedLectures * 100) / totalLectures
-        val completedMinutes = subjects.flatMap { it.lectures }
-            .filter { it.status == LectureStatus.COMPLETED }
-            .sumOf { it.durationMinutes ?: 0 }
+        val totalSeasons = subjects.sumOf { it.seasons.size }
+        val allLectures = subjects.flatMap { it.lectures }
+        val totalLectures = allLectures.size
+        val watchedCount = allLectures.count { it.status == LectureStatus.WATCHED }
+        val studiedCount = allLectures.count { it.status == LectureStatus.STUDIED }
+        val completedCount = allLectures.count { it.status == LectureStatus.COMPLETED }
+        val rewatchCount = allLectures.count { it.status == LectureStatus.REWATCH }
+        val overallPercent = if (totalLectures == 0) 0 else (completedCount * 100) / totalLectures
+
+        // Study time strictly from actual recorded study sessions
+        val totalStudySeconds = sessions
+            .filter { it.endedAt != null }
+            .sumOf { it.durationSeconds }
 
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -114,19 +134,35 @@ class StudyTraktViewModel(private val repository: StudyRepository) : ViewModel()
             DayActivity(label = label, count = countsByDate[date] ?: 0)
         }
 
+        val thirtyDaysAgo = today.minusDays(29)
+        val monthlyCount = countsByDate.entries
+            .filter { !it.key.isBefore(thirtyDaysAgo) }
+            .sumOf { it.value }
+
         StatisticsState(
             totalSubjects = totalSubjects,
+            totalSeasons = totalSeasons,
             totalLectures = totalLectures,
-            completedLectures = completedLectures,
+            watchedCount = watchedCount,
+            studiedCount = studiedCount,
+            completedCount = completedCount,
+            rewatchCount = rewatchCount,
             overallPercent = overallPercent,
-            completedStudyMinutes = completedMinutes,
+            totalStudySeconds = totalStudySeconds,
             weeklyActivity = weekly,
+            monthlyActivityCount = monthlyCount,
             subjectProgress = subjects
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatisticsState())
 
     fun observeSubject(subjectId: Long): Flow<SubjectWithLectures?> =
         repository.observeSubject(subjectId)
+
+    fun observeSeasonLinks(seasonId: Long): Flow<List<SourceLinkEntity>> =
+        repository.observeSeasonLinks(seasonId)
+
+    fun observeEpisodeDetails(lectureId: Long): Flow<EpisodeDetailsData?> =
+        repository.observeEpisodeDetails(lectureId)
 
     fun setHistoryFilter(status: LectureStatus?) {
         _historyFilter.value = status
@@ -137,8 +173,14 @@ class StudyTraktViewModel(private val repository: StudyRepository) : ViewModel()
         name: String,
         description: String,
         teacherName: String,
+        assistantName: String = "",
+        department: String = "",
         semester: String,
         coverColorHex: Long,
+        posterUri: String? = null,
+        backdropUri: String? = null,
+        rating: Float? = null,
+        notes: String = "",
         onSaved: (Long) -> Unit = {}
     ) {
         if (name.isBlank()) return
@@ -148,10 +190,34 @@ class StudyTraktViewModel(private val repository: StudyRepository) : ViewModel()
                 name = name,
                 description = description,
                 teacherName = teacherName,
+                assistantName = assistantName,
+                department = department,
                 semester = semester,
-                coverColorHex = coverColorHex
+                coverColorHex = coverColorHex,
+                posterUri = posterUri,
+                backdropUri = backdropUri,
+                rating = rating,
+                notes = notes
             )
             onSaved(savedId)
+        }
+    }
+
+    fun updateSubjectRatingAndNotes(subjectId: Long, rating: Float?, notes: String) {
+        viewModelScope.launch {
+            repository.updateSubjectRatingAndNotes(subjectId, rating, notes)
+        }
+    }
+
+    fun updateSeasonRatingAndNotes(seasonId: Long, rating: Float?, review: String, notes: String) {
+        viewModelScope.launch {
+            repository.updateSeasonRatingAndNotes(seasonId, rating, review, notes)
+        }
+    }
+
+    fun markAllSubjectLecturesStatus(subjectId: Long, newStatus: LectureStatus) {
+        viewModelScope.launch {
+            repository.markAllSubjectLecturesStatus(subjectId, newStatus)
         }
     }
 
@@ -162,28 +228,91 @@ class StudyTraktViewModel(private val repository: StudyRepository) : ViewModel()
         }
     }
 
-    fun saveLecture(
+    suspend fun getNextSeasonNumber(subjectId: Long): Int =
+        repository.getNextSeasonNumber(subjectId)
+
+    fun saveSeason(
         id: Long = 0L,
         subjectId: Long,
         number: Int,
         title: String,
-        durationMinutes: Int?
+        description: String = "",
+        posterUri: String? = null,
+        onSaved: (Long) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val savedId = repository.saveSeason(
+                id = id,
+                subjectId = subjectId,
+                number = number,
+                title = title,
+                description = description,
+                posterUri = posterUri
+            )
+            onSaved(savedId)
+        }
+    }
+
+    fun moveSeason(seasons: List<SeasonEntity>, fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch {
+            repository.swapSeasonOrder(seasons, fromIndex, toIndex)
+        }
+    }
+
+    fun deleteSeason(season: SeasonEntity) {
+        viewModelScope.launch {
+            repository.deleteSeason(season)
+        }
+    }
+
+    suspend fun getNextLectureNumber(seasonId: Long): Int =
+        repository.getNextLectureNumber(seasonId)
+
+    fun saveLecture(
+        id: Long = 0L,
+        subjectId: Long,
+        seasonId: Long,
+        number: Int,
+        title: String,
+        durationMinutes: Int?,
+        overview: String = "",
+        instructorName: String = "",
+        assistantName: String = "",
+        thumbnailUri: String? = null,
+        rating: Float? = null,
+        notes: String = "",
+        attachmentNote: String = ""
     ) {
         if (title.isBlank()) return
         viewModelScope.launch {
             repository.saveLecture(
                 id = id,
                 subjectId = subjectId,
+                seasonId = seasonId,
                 number = number,
                 title = title,
-                durationMinutes = durationMinutes
+                durationMinutes = durationMinutes,
+                overview = overview,
+                instructorName = instructorName,
+                assistantName = assistantName,
+                thumbnailUri = thumbnailUri,
+                rating = rating,
+                notes = notes,
+                attachmentNote = attachmentNote
             )
         }
     }
 
-    fun deleteLecture(lecture: LectureEntity) {
+    fun updateLectureRatingAndNotes(lectureId: Long, rating: Float?, notes: String) {
+        viewModelScope.launch {
+            repository.updateLectureRatingAndNotes(lectureId, rating, notes)
+        }
+    }
+
+    fun deleteLecture(lecture: LectureEntity, onDeleted: () -> Unit = {}) {
         viewModelScope.launch {
             repository.deleteLecture(lecture)
+            onDeleted()
         }
     }
 
@@ -199,8 +328,45 @@ class StudyTraktViewModel(private val repository: StudyRepository) : ViewModel()
         }
     }
 
-    suspend fun getNextLectureNumber(subjectId: Long): Int =
-        repository.getNextLectureNumber(subjectId)
+    fun saveSourceLink(
+        id: Long = 0L,
+        subjectId: Long? = null,
+        seasonId: Long? = null,
+        lectureId: Long? = null,
+        title: String,
+        url: String,
+        kind: String = "LINK"
+    ) {
+        viewModelScope.launch {
+            repository.saveSourceLink(
+                id = id,
+                subjectId = subjectId,
+                seasonId = seasonId,
+                lectureId = lectureId,
+                title = title,
+                url = url,
+                kind = kind
+            )
+        }
+    }
+
+    fun deleteSourceLink(link: SourceLinkEntity) {
+        viewModelScope.launch {
+            repository.deleteSourceLink(link)
+        }
+    }
+
+    fun startStudySession(subjectId: Long, lectureId: Long? = null) {
+        viewModelScope.launch {
+            repository.startStudySession(subjectId, lectureId)
+        }
+    }
+
+    fun stopActiveStudySession() {
+        viewModelScope.launch {
+            repository.stopActiveStudySession()
+        }
+    }
 
     class Factory(private val repository: StudyRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
