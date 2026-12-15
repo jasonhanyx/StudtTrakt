@@ -351,7 +351,7 @@ fun SubjectDetailScreen(
                         // Trakt Action Pill Bar (Liquid Glass)
                         Spacer(Modifier.height(16.dp))
                         GlassSurface(
-                            backdrop = localBackdrop,
+                            backdrop = null,
                             shape = RoundedCornerShape(32.dp),
                             tint = Color(0x99181B26),
                             modifier = Modifier

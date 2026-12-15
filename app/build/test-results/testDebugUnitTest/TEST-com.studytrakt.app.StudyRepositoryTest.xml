@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.studytrakt.app.StudyRepositoryTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-11-26T14:50:07" hostname="PGL" time="0.261">
-  <properties/>
-  <testcase name="bulkMoveAndDeleteWorkAcrossSeasonsAndEpisodes" classname="com.studytrakt.app.StudyRepositoryTest" time="0.246"/>
-  <testcase name="upToDoneCanceledAndProgressCalculationsWorkAccurately" classname="com.studytrakt.app.StudyRepositoryTest" time="0.014"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

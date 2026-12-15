@@ -96,7 +96,9 @@ fun GlassSurface(
                     effects = {
                         vibrancy()
                         blur(blurRadius.toPx())
-                        lens(refractionHeight.toPx(), refractionAmount.toPx())
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            lens(refractionHeight.toPx(), refractionAmount.toPx())
+                        }
                     },
                     highlight = { Highlight.Default },
                     shadow = {

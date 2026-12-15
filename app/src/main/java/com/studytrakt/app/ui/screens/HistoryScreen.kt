@@ -50,12 +50,10 @@ fun HistoryScreen(
         LectureStatus.DONE to "Done",
         LectureStatus.CANCELED to "Canceled"
     )
-    val localBackdrop = rememberLayerBackdrop()
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .layerBackdrop(localBackdrop)
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -79,7 +77,7 @@ fun HistoryScreen(
                 selectedItem = selectedFilter,
                 onSelect = onSelectFilter,
                 label = { st -> filters.first { it.first == st }.second },
-                backdrop = localBackdrop,
+                backdrop = null,
                 accentColor = TraktRed
             )
         }

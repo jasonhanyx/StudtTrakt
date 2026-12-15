@@ -135,7 +135,7 @@ fun DashboardScreen(
                             )
                         }
                         GlassButton(
-                            backdrop = localBackdrop,
+                            backdrop = null,
                             onClick = { showAddSubject = true },
                             tint = Color(0xD9ED1C24),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
@@ -158,7 +158,7 @@ fun DashboardScreen(
             }
 
             item {
-                OverallProgressCard(state = state, backdrop = localBackdrop)
+                OverallProgressCard(state = state, backdrop = null)
             }
 
             if (state.continueStudying.isNotEmpty()) {
@@ -328,7 +328,7 @@ fun DashboardScreen(
 @Composable
 private fun OverallProgressCard(
     state: DashboardState,
-    backdrop: com.kyant.backdrop.backdrops.LayerBackdrop
+    backdrop: com.kyant.backdrop.backdrops.LayerBackdrop?
 ) {
     val m = state.overallMetrics
     GlassCard(backdrop = backdrop) {

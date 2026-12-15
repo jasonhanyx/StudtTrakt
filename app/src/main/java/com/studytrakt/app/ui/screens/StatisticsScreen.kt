@@ -55,11 +55,9 @@ fun StatisticsScreen(
     activeSession: StudySessionEntity?,
     onStopSession: () -> Unit
 ) {
-    val localBackdrop = rememberLayerBackdrop()
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .layerBackdrop(localBackdrop)
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -125,7 +123,7 @@ fun StatisticsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                GlassCard(backdrop = localBackdrop) {
+                GlassCard(backdrop = null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

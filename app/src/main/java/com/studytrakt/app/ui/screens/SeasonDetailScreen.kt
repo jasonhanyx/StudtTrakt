@@ -283,7 +283,7 @@ fun SeasonDetailScreen(
                     selectedItem = activeTab,
                     onSelect = { activeTab = it },
                     label = { it.label },
-                    backdrop = localBackdrop,
+                    backdrop = null,
                     accentColor = SeasonPurpleAccent,
                     icon = { it.icon },
                     modifier = Modifier.padding(horizontal = 16.dp)
