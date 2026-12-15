@@ -145,7 +145,7 @@ public class StudyTraktDao_Impl(
     }
     this.__insertAdapterOfLectureEntity = object : EntityInsertAdapter<LectureEntity>() {
       protected override fun createQuery(): String =
-          "INSERT OR ABORT INTO `lectures` (`id`,`subjectId`,`seasonId`,`number`,`title`,`durationMinutes`,`status`,`sortOrder`,`updatedAt`,`thumbnailUri`,`overview`,`instructorName`,`assistantName`,`lectureDate`,`rating`,`notes`,`attachmentNote`,`createdAt`) VALUES (nullif(?, 0),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+          "INSERT OR ABORT INTO `lectures` (`id`,`subjectId`,`seasonId`,`number`,`title`,`durationMinutes`,`status`,`sortOrder`,`updatedAt`,`completedAt`,`thumbnailUri`,`overview`,`instructorName`,`assistantName`,`lectureDate`,`rating`,`notes`,`attachmentNote`,`createdAt`) VALUES (nullif(?, 0),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
 
       protected override fun bind(statement: SQLiteStatement, entity: LectureEntity) {
         statement.bindLong(1, entity.id)
@@ -163,30 +163,36 @@ public class StudyTraktDao_Impl(
         statement.bindText(7, _tmp)
         statement.bindLong(8, entity.sortOrder.toLong())
         statement.bindLong(9, entity.updatedAt)
-        val _tmpThumbnailUri: String? = entity.thumbnailUri
-        if (_tmpThumbnailUri == null) {
+        val _tmpCompletedAt: Long? = entity.completedAt
+        if (_tmpCompletedAt == null) {
           statement.bindNull(10)
         } else {
-          statement.bindText(10, _tmpThumbnailUri)
+          statement.bindLong(10, _tmpCompletedAt)
         }
-        statement.bindText(11, entity.overview)
-        statement.bindText(12, entity.instructorName)
-        statement.bindText(13, entity.assistantName)
+        val _tmpThumbnailUri: String? = entity.thumbnailUri
+        if (_tmpThumbnailUri == null) {
+          statement.bindNull(11)
+        } else {
+          statement.bindText(11, _tmpThumbnailUri)
+        }
+        statement.bindText(12, entity.overview)
+        statement.bindText(13, entity.instructorName)
+        statement.bindText(14, entity.assistantName)
         val _tmpLectureDate: Long? = entity.lectureDate
         if (_tmpLectureDate == null) {
-          statement.bindNull(14)
+          statement.bindNull(15)
         } else {
-          statement.bindLong(14, _tmpLectureDate)
+          statement.bindLong(15, _tmpLectureDate)
         }
         val _tmpRating: Float? = entity.rating
         if (_tmpRating == null) {
-          statement.bindNull(15)
+          statement.bindNull(16)
         } else {
-          statement.bindDouble(15, _tmpRating.toDouble())
+          statement.bindDouble(16, _tmpRating.toDouble())
         }
-        statement.bindText(16, entity.notes)
-        statement.bindText(17, entity.attachmentNote)
-        statement.bindLong(18, entity.createdAt)
+        statement.bindText(17, entity.notes)
+        statement.bindText(18, entity.attachmentNote)
+        statement.bindLong(19, entity.createdAt)
       }
     }
     this.__insertAdapterOfSourceLinkEntity = object : EntityInsertAdapter<SourceLinkEntity>() {
@@ -230,20 +236,13 @@ public class StudyTraktDao_Impl(
         statement.bindText(4, entity.subjectName)
         statement.bindText(5, entity.lectureTitle)
         statement.bindLong(6, entity.lectureNumber.toLong())
-        val _tmpPreviousStatus: LectureStatus? = entity.previousStatus
-        val _tmp: String?
+        val _tmpPreviousStatus: String? = entity.previousStatus
         if (_tmpPreviousStatus == null) {
-          _tmp = null
-        } else {
-          _tmp = __converters.fromStatus(_tmpPreviousStatus)
-        }
-        if (_tmp == null) {
           statement.bindNull(7)
         } else {
-          statement.bindText(7, _tmp)
+          statement.bindText(7, _tmpPreviousStatus)
         }
-        val _tmp_1: String = __converters.fromStatus(entity.newStatus)
-        statement.bindText(8, _tmp_1)
+        statement.bindText(8, entity.newStatus)
         statement.bindLong(9, entity.timestamp)
         val _tmpSeasonId: Long? = entity.seasonId
         if (_tmpSeasonId == null) {
@@ -392,7 +391,7 @@ public class StudyTraktDao_Impl(
     }
     this.__updateAdapterOfLectureEntity = object : EntityDeleteOrUpdateAdapter<LectureEntity>() {
       protected override fun createQuery(): String =
-          "UPDATE OR ABORT `lectures` SET `id` = ?,`subjectId` = ?,`seasonId` = ?,`number` = ?,`title` = ?,`durationMinutes` = ?,`status` = ?,`sortOrder` = ?,`updatedAt` = ?,`thumbnailUri` = ?,`overview` = ?,`instructorName` = ?,`assistantName` = ?,`lectureDate` = ?,`rating` = ?,`notes` = ?,`attachmentNote` = ?,`createdAt` = ? WHERE `id` = ?"
+          "UPDATE OR ABORT `lectures` SET `id` = ?,`subjectId` = ?,`seasonId` = ?,`number` = ?,`title` = ?,`durationMinutes` = ?,`status` = ?,`sortOrder` = ?,`updatedAt` = ?,`completedAt` = ?,`thumbnailUri` = ?,`overview` = ?,`instructorName` = ?,`assistantName` = ?,`lectureDate` = ?,`rating` = ?,`notes` = ?,`attachmentNote` = ?,`createdAt` = ? WHERE `id` = ?"
 
       protected override fun bind(statement: SQLiteStatement, entity: LectureEntity) {
         statement.bindLong(1, entity.id)
@@ -410,31 +409,37 @@ public class StudyTraktDao_Impl(
         statement.bindText(7, _tmp)
         statement.bindLong(8, entity.sortOrder.toLong())
         statement.bindLong(9, entity.updatedAt)
-        val _tmpThumbnailUri: String? = entity.thumbnailUri
-        if (_tmpThumbnailUri == null) {
+        val _tmpCompletedAt: Long? = entity.completedAt
+        if (_tmpCompletedAt == null) {
           statement.bindNull(10)
         } else {
-          statement.bindText(10, _tmpThumbnailUri)
+          statement.bindLong(10, _tmpCompletedAt)
         }
-        statement.bindText(11, entity.overview)
-        statement.bindText(12, entity.instructorName)
-        statement.bindText(13, entity.assistantName)
+        val _tmpThumbnailUri: String? = entity.thumbnailUri
+        if (_tmpThumbnailUri == null) {
+          statement.bindNull(11)
+        } else {
+          statement.bindText(11, _tmpThumbnailUri)
+        }
+        statement.bindText(12, entity.overview)
+        statement.bindText(13, entity.instructorName)
+        statement.bindText(14, entity.assistantName)
         val _tmpLectureDate: Long? = entity.lectureDate
         if (_tmpLectureDate == null) {
-          statement.bindNull(14)
+          statement.bindNull(15)
         } else {
-          statement.bindLong(14, _tmpLectureDate)
+          statement.bindLong(15, _tmpLectureDate)
         }
         val _tmpRating: Float? = entity.rating
         if (_tmpRating == null) {
-          statement.bindNull(15)
+          statement.bindNull(16)
         } else {
-          statement.bindDouble(15, _tmpRating.toDouble())
+          statement.bindDouble(16, _tmpRating.toDouble())
         }
-        statement.bindText(16, entity.notes)
-        statement.bindText(17, entity.attachmentNote)
-        statement.bindLong(18, entity.createdAt)
-        statement.bindLong(19, entity.id)
+        statement.bindText(17, entity.notes)
+        statement.bindText(18, entity.attachmentNote)
+        statement.bindLong(19, entity.createdAt)
+        statement.bindLong(20, entity.id)
       }
     }
     this.__updateAdapterOfSourceLinkEntity = object :
@@ -1062,6 +1067,83 @@ public class StudyTraktDao_Impl(
     }
   }
 
+  public override suspend fun getSeasonsForSubjectList(subjectId: Long): List<SeasonEntity> {
+    val _sql: String =
+        "SELECT * FROM seasons WHERE subjectId = ? ORDER BY sortOrder ASC, number ASC"
+    return performSuspending(__db, true, false) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        _stmt.bindLong(_argIndex, subjectId)
+        val _columnIndexOfId: Int = getColumnIndexOrThrow(_stmt, "id")
+        val _columnIndexOfSubjectId: Int = getColumnIndexOrThrow(_stmt, "subjectId")
+        val _columnIndexOfNumber: Int = getColumnIndexOrThrow(_stmt, "number")
+        val _columnIndexOfTitle: Int = getColumnIndexOrThrow(_stmt, "title")
+        val _columnIndexOfDescription: Int = getColumnIndexOrThrow(_stmt, "description")
+        val _columnIndexOfPosterUri: Int = getColumnIndexOrThrow(_stmt, "posterUri")
+        val _columnIndexOfStartDate: Int = getColumnIndexOrThrow(_stmt, "startDate")
+        val _columnIndexOfCompletedDate: Int = getColumnIndexOrThrow(_stmt, "completedDate")
+        val _columnIndexOfSortOrder: Int = getColumnIndexOrThrow(_stmt, "sortOrder")
+        val _columnIndexOfCreatedAt: Int = getColumnIndexOrThrow(_stmt, "createdAt")
+        val _columnIndexOfRating: Int = getColumnIndexOrThrow(_stmt, "rating")
+        val _columnIndexOfReview: Int = getColumnIndexOrThrow(_stmt, "review")
+        val _columnIndexOfNotes: Int = getColumnIndexOrThrow(_stmt, "notes")
+        val _result: MutableList<SeasonEntity> = mutableListOf()
+        while (_stmt.step()) {
+          val _item: SeasonEntity
+          val _tmpId: Long
+          _tmpId = _stmt.getLong(_columnIndexOfId)
+          val _tmpSubjectId: Long
+          _tmpSubjectId = _stmt.getLong(_columnIndexOfSubjectId)
+          val _tmpNumber: Int
+          _tmpNumber = _stmt.getLong(_columnIndexOfNumber).toInt()
+          val _tmpTitle: String
+          _tmpTitle = _stmt.getText(_columnIndexOfTitle)
+          val _tmpDescription: String
+          _tmpDescription = _stmt.getText(_columnIndexOfDescription)
+          val _tmpPosterUri: String?
+          if (_stmt.isNull(_columnIndexOfPosterUri)) {
+            _tmpPosterUri = null
+          } else {
+            _tmpPosterUri = _stmt.getText(_columnIndexOfPosterUri)
+          }
+          val _tmpStartDate: Long?
+          if (_stmt.isNull(_columnIndexOfStartDate)) {
+            _tmpStartDate = null
+          } else {
+            _tmpStartDate = _stmt.getLong(_columnIndexOfStartDate)
+          }
+          val _tmpCompletedDate: Long?
+          if (_stmt.isNull(_columnIndexOfCompletedDate)) {
+            _tmpCompletedDate = null
+          } else {
+            _tmpCompletedDate = _stmt.getLong(_columnIndexOfCompletedDate)
+          }
+          val _tmpSortOrder: Int
+          _tmpSortOrder = _stmt.getLong(_columnIndexOfSortOrder).toInt()
+          val _tmpCreatedAt: Long
+          _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
+          val _tmpRating: Float?
+          if (_stmt.isNull(_columnIndexOfRating)) {
+            _tmpRating = null
+          } else {
+            _tmpRating = _stmt.getDouble(_columnIndexOfRating).toFloat()
+          }
+          val _tmpReview: String
+          _tmpReview = _stmt.getText(_columnIndexOfReview)
+          val _tmpNotes: String
+          _tmpNotes = _stmt.getText(_columnIndexOfNotes)
+          _item =
+              SeasonEntity(_tmpId,_tmpSubjectId,_tmpNumber,_tmpTitle,_tmpDescription,_tmpPosterUri,_tmpStartDate,_tmpCompletedDate,_tmpSortOrder,_tmpCreatedAt,_tmpRating,_tmpReview,_tmpNotes)
+          _result.add(_item)
+        }
+        _result
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
   public override suspend fun getSeasonById(seasonId: Long): SeasonEntity? {
     val _sql: String = "SELECT * FROM seasons WHERE id = ?"
     return performSuspending(__db, true, false) { _connection ->
@@ -1231,6 +1313,7 @@ public class StudyTraktDao_Impl(
         val _columnIndexOfStatus: Int = getColumnIndexOrThrow(_stmt, "status")
         val _columnIndexOfSortOrder: Int = getColumnIndexOrThrow(_stmt, "sortOrder")
         val _columnIndexOfUpdatedAt: Int = getColumnIndexOrThrow(_stmt, "updatedAt")
+        val _columnIndexOfCompletedAt: Int = getColumnIndexOrThrow(_stmt, "completedAt")
         val _columnIndexOfThumbnailUri: Int = getColumnIndexOrThrow(_stmt, "thumbnailUri")
         val _columnIndexOfOverview: Int = getColumnIndexOrThrow(_stmt, "overview")
         val _columnIndexOfInstructorName: Int = getColumnIndexOrThrow(_stmt, "instructorName")
@@ -1267,6 +1350,12 @@ public class StudyTraktDao_Impl(
           _tmpSortOrder = _stmt.getLong(_columnIndexOfSortOrder).toInt()
           val _tmpUpdatedAt: Long
           _tmpUpdatedAt = _stmt.getLong(_columnIndexOfUpdatedAt)
+          val _tmpCompletedAt: Long?
+          if (_stmt.isNull(_columnIndexOfCompletedAt)) {
+            _tmpCompletedAt = null
+          } else {
+            _tmpCompletedAt = _stmt.getLong(_columnIndexOfCompletedAt)
+          }
           val _tmpThumbnailUri: String?
           if (_stmt.isNull(_columnIndexOfThumbnailUri)) {
             _tmpThumbnailUri = null
@@ -1298,7 +1387,7 @@ public class StudyTraktDao_Impl(
           val _tmpCreatedAt: Long
           _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
           _item =
-              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
+              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpCompletedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
           _result.add(_item)
         }
         _result
@@ -1325,6 +1414,7 @@ public class StudyTraktDao_Impl(
         val _columnIndexOfStatus: Int = getColumnIndexOrThrow(_stmt, "status")
         val _columnIndexOfSortOrder: Int = getColumnIndexOrThrow(_stmt, "sortOrder")
         val _columnIndexOfUpdatedAt: Int = getColumnIndexOrThrow(_stmt, "updatedAt")
+        val _columnIndexOfCompletedAt: Int = getColumnIndexOrThrow(_stmt, "completedAt")
         val _columnIndexOfThumbnailUri: Int = getColumnIndexOrThrow(_stmt, "thumbnailUri")
         val _columnIndexOfOverview: Int = getColumnIndexOrThrow(_stmt, "overview")
         val _columnIndexOfInstructorName: Int = getColumnIndexOrThrow(_stmt, "instructorName")
@@ -1361,6 +1451,12 @@ public class StudyTraktDao_Impl(
           _tmpSortOrder = _stmt.getLong(_columnIndexOfSortOrder).toInt()
           val _tmpUpdatedAt: Long
           _tmpUpdatedAt = _stmt.getLong(_columnIndexOfUpdatedAt)
+          val _tmpCompletedAt: Long?
+          if (_stmt.isNull(_columnIndexOfCompletedAt)) {
+            _tmpCompletedAt = null
+          } else {
+            _tmpCompletedAt = _stmt.getLong(_columnIndexOfCompletedAt)
+          }
           val _tmpThumbnailUri: String?
           if (_stmt.isNull(_columnIndexOfThumbnailUri)) {
             _tmpThumbnailUri = null
@@ -1392,7 +1488,7 @@ public class StudyTraktDao_Impl(
           val _tmpCreatedAt: Long
           _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
           _item =
-              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
+              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpCompletedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
           _result.add(_item)
         }
         _result
@@ -1418,6 +1514,7 @@ public class StudyTraktDao_Impl(
         val _columnIndexOfStatus: Int = getColumnIndexOrThrow(_stmt, "status")
         val _columnIndexOfSortOrder: Int = getColumnIndexOrThrow(_stmt, "sortOrder")
         val _columnIndexOfUpdatedAt: Int = getColumnIndexOrThrow(_stmt, "updatedAt")
+        val _columnIndexOfCompletedAt: Int = getColumnIndexOrThrow(_stmt, "completedAt")
         val _columnIndexOfThumbnailUri: Int = getColumnIndexOrThrow(_stmt, "thumbnailUri")
         val _columnIndexOfOverview: Int = getColumnIndexOrThrow(_stmt, "overview")
         val _columnIndexOfInstructorName: Int = getColumnIndexOrThrow(_stmt, "instructorName")
@@ -1453,6 +1550,12 @@ public class StudyTraktDao_Impl(
           _tmpSortOrder = _stmt.getLong(_columnIndexOfSortOrder).toInt()
           val _tmpUpdatedAt: Long
           _tmpUpdatedAt = _stmt.getLong(_columnIndexOfUpdatedAt)
+          val _tmpCompletedAt: Long?
+          if (_stmt.isNull(_columnIndexOfCompletedAt)) {
+            _tmpCompletedAt = null
+          } else {
+            _tmpCompletedAt = _stmt.getLong(_columnIndexOfCompletedAt)
+          }
           val _tmpThumbnailUri: String?
           if (_stmt.isNull(_columnIndexOfThumbnailUri)) {
             _tmpThumbnailUri = null
@@ -1484,7 +1587,7 @@ public class StudyTraktDao_Impl(
           val _tmpCreatedAt: Long
           _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
           _result =
-              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
+              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpCompletedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
         } else {
           _result = null
         }
@@ -1511,6 +1614,7 @@ public class StudyTraktDao_Impl(
         val _columnIndexOfStatus: Int = getColumnIndexOrThrow(_stmt, "status")
         val _columnIndexOfSortOrder: Int = getColumnIndexOrThrow(_stmt, "sortOrder")
         val _columnIndexOfUpdatedAt: Int = getColumnIndexOrThrow(_stmt, "updatedAt")
+        val _columnIndexOfCompletedAt: Int = getColumnIndexOrThrow(_stmt, "completedAt")
         val _columnIndexOfThumbnailUri: Int = getColumnIndexOrThrow(_stmt, "thumbnailUri")
         val _columnIndexOfOverview: Int = getColumnIndexOrThrow(_stmt, "overview")
         val _columnIndexOfInstructorName: Int = getColumnIndexOrThrow(_stmt, "instructorName")
@@ -1546,6 +1650,12 @@ public class StudyTraktDao_Impl(
           _tmpSortOrder = _stmt.getLong(_columnIndexOfSortOrder).toInt()
           val _tmpUpdatedAt: Long
           _tmpUpdatedAt = _stmt.getLong(_columnIndexOfUpdatedAt)
+          val _tmpCompletedAt: Long?
+          if (_stmt.isNull(_columnIndexOfCompletedAt)) {
+            _tmpCompletedAt = null
+          } else {
+            _tmpCompletedAt = _stmt.getLong(_columnIndexOfCompletedAt)
+          }
           val _tmpThumbnailUri: String?
           if (_stmt.isNull(_columnIndexOfThumbnailUri)) {
             _tmpThumbnailUri = null
@@ -1577,7 +1687,7 @@ public class StudyTraktDao_Impl(
           val _tmpCreatedAt: Long
           _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
           _result =
-              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
+              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpCompletedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
         } else {
           _result = null
         }
@@ -1602,6 +1712,7 @@ public class StudyTraktDao_Impl(
         val _columnIndexOfStatus: Int = getColumnIndexOrThrow(_stmt, "status")
         val _columnIndexOfSortOrder: Int = getColumnIndexOrThrow(_stmt, "sortOrder")
         val _columnIndexOfUpdatedAt: Int = getColumnIndexOrThrow(_stmt, "updatedAt")
+        val _columnIndexOfCompletedAt: Int = getColumnIndexOrThrow(_stmt, "completedAt")
         val _columnIndexOfThumbnailUri: Int = getColumnIndexOrThrow(_stmt, "thumbnailUri")
         val _columnIndexOfOverview: Int = getColumnIndexOrThrow(_stmt, "overview")
         val _columnIndexOfInstructorName: Int = getColumnIndexOrThrow(_stmt, "instructorName")
@@ -1638,6 +1749,12 @@ public class StudyTraktDao_Impl(
           _tmpSortOrder = _stmt.getLong(_columnIndexOfSortOrder).toInt()
           val _tmpUpdatedAt: Long
           _tmpUpdatedAt = _stmt.getLong(_columnIndexOfUpdatedAt)
+          val _tmpCompletedAt: Long?
+          if (_stmt.isNull(_columnIndexOfCompletedAt)) {
+            _tmpCompletedAt = null
+          } else {
+            _tmpCompletedAt = _stmt.getLong(_columnIndexOfCompletedAt)
+          }
           val _tmpThumbnailUri: String?
           if (_stmt.isNull(_columnIndexOfThumbnailUri)) {
             _tmpThumbnailUri = null
@@ -1669,7 +1786,7 @@ public class StudyTraktDao_Impl(
           val _tmpCreatedAt: Long
           _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
           _item =
-              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
+              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpCompletedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
           _result.add(_item)
         }
         _result
@@ -1884,22 +2001,14 @@ public class StudyTraktDao_Impl(
           _tmpLectureTitle = _stmt.getText(_columnIndexOfLectureTitle)
           val _tmpLectureNumber: Int
           _tmpLectureNumber = _stmt.getLong(_columnIndexOfLectureNumber).toInt()
-          val _tmpPreviousStatus: LectureStatus?
-          val _tmp: String?
+          val _tmpPreviousStatus: String?
           if (_stmt.isNull(_columnIndexOfPreviousStatus)) {
-            _tmp = null
-          } else {
-            _tmp = _stmt.getText(_columnIndexOfPreviousStatus)
-          }
-          if (_tmp == null) {
             _tmpPreviousStatus = null
           } else {
-            _tmpPreviousStatus = __converters.toStatus(_tmp)
+            _tmpPreviousStatus = _stmt.getText(_columnIndexOfPreviousStatus)
           }
-          val _tmpNewStatus: LectureStatus
-          val _tmp_1: String
-          _tmp_1 = _stmt.getText(_columnIndexOfNewStatus)
-          _tmpNewStatus = __converters.toStatus(_tmp_1)
+          val _tmpNewStatus: String
+          _tmpNewStatus = _stmt.getText(_columnIndexOfNewStatus)
           val _tmpTimestamp: Long
           _tmpTimestamp = _stmt.getLong(_columnIndexOfTimestamp)
           val _tmpSeasonId: Long?
@@ -1961,22 +2070,14 @@ public class StudyTraktDao_Impl(
           _tmpLectureTitle = _stmt.getText(_columnIndexOfLectureTitle)
           val _tmpLectureNumber: Int
           _tmpLectureNumber = _stmt.getLong(_columnIndexOfLectureNumber).toInt()
-          val _tmpPreviousStatus: LectureStatus?
-          val _tmp: String?
+          val _tmpPreviousStatus: String?
           if (_stmt.isNull(_columnIndexOfPreviousStatus)) {
-            _tmp = null
-          } else {
-            _tmp = _stmt.getText(_columnIndexOfPreviousStatus)
-          }
-          if (_tmp == null) {
             _tmpPreviousStatus = null
           } else {
-            _tmpPreviousStatus = __converters.toStatus(_tmp)
+            _tmpPreviousStatus = _stmt.getText(_columnIndexOfPreviousStatus)
           }
-          val _tmpNewStatus: LectureStatus
-          val _tmp_1: String
-          _tmp_1 = _stmt.getText(_columnIndexOfNewStatus)
-          _tmpNewStatus = __converters.toStatus(_tmp_1)
+          val _tmpNewStatus: String
+          _tmpNewStatus = _stmt.getText(_columnIndexOfNewStatus)
           val _tmpTimestamp: Long
           _tmpTimestamp = _stmt.getLong(_columnIndexOfTimestamp)
           val _tmpSeasonId: Long?
@@ -2229,6 +2330,232 @@ public class StudyTraktDao_Impl(
     }
   }
 
+  public override suspend fun deleteSubjectsByIds(ids: List<Long>) {
+    val _stringBuilder: StringBuilder = StringBuilder()
+    _stringBuilder.append("DELETE FROM subjects WHERE id IN (")
+    val _inputSize: Int = ids.size
+    appendPlaceholders(_stringBuilder, _inputSize)
+    _stringBuilder.append(")")
+    val _sql: String = _stringBuilder.toString()
+    return performSuspending(__db, false, true) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        for (_item: Long in ids) {
+          _stmt.bindLong(_argIndex, _item)
+          _argIndex++
+        }
+        _stmt.step()
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
+  public override suspend fun deleteSeasonsByIds(ids: List<Long>) {
+    val _stringBuilder: StringBuilder = StringBuilder()
+    _stringBuilder.append("DELETE FROM seasons WHERE id IN (")
+    val _inputSize: Int = ids.size
+    appendPlaceholders(_stringBuilder, _inputSize)
+    _stringBuilder.append(")")
+    val _sql: String = _stringBuilder.toString()
+    return performSuspending(__db, false, true) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        for (_item: Long in ids) {
+          _stmt.bindLong(_argIndex, _item)
+          _argIndex++
+        }
+        _stmt.step()
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
+  public override suspend fun moveSeasonsToSubject(seasonIds: List<Long>, targetSubjectId: Long) {
+    val _stringBuilder: StringBuilder = StringBuilder()
+    _stringBuilder.append("UPDATE seasons SET subjectId = ")
+    _stringBuilder.append("?")
+    _stringBuilder.append(" WHERE id IN (")
+    val _inputSize: Int = seasonIds.size
+    appendPlaceholders(_stringBuilder, _inputSize)
+    _stringBuilder.append(")")
+    val _sql: String = _stringBuilder.toString()
+    return performSuspending(__db, false, true) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        _stmt.bindLong(_argIndex, targetSubjectId)
+        _argIndex = 2
+        for (_item: Long in seasonIds) {
+          _stmt.bindLong(_argIndex, _item)
+          _argIndex++
+        }
+        _stmt.step()
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
+  public override suspend fun updateLecturesSubjectForSeasons(seasonIds: List<Long>,
+      targetSubjectId: Long) {
+    val _stringBuilder: StringBuilder = StringBuilder()
+    _stringBuilder.append("UPDATE lectures SET subjectId = ")
+    _stringBuilder.append("?")
+    _stringBuilder.append(" WHERE seasonId IN (")
+    val _inputSize: Int = seasonIds.size
+    appendPlaceholders(_stringBuilder, _inputSize)
+    _stringBuilder.append(")")
+    val _sql: String = _stringBuilder.toString()
+    return performSuspending(__db, false, true) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        _stmt.bindLong(_argIndex, targetSubjectId)
+        _argIndex = 2
+        for (_item: Long in seasonIds) {
+          _stmt.bindLong(_argIndex, _item)
+          _argIndex++
+        }
+        _stmt.step()
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
+  public override suspend fun deleteLecturesByIds(ids: List<Long>) {
+    val _stringBuilder: StringBuilder = StringBuilder()
+    _stringBuilder.append("DELETE FROM lectures WHERE id IN (")
+    val _inputSize: Int = ids.size
+    appendPlaceholders(_stringBuilder, _inputSize)
+    _stringBuilder.append(")")
+    val _sql: String = _stringBuilder.toString()
+    return performSuspending(__db, false, true) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        for (_item: Long in ids) {
+          _stmt.bindLong(_argIndex, _item)
+          _argIndex++
+        }
+        _stmt.step()
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
+  public override suspend fun moveLecturesToSeason(
+    lectureIds: List<Long>,
+    targetSubjectId: Long,
+    targetSeasonId: Long,
+  ) {
+    val _stringBuilder: StringBuilder = StringBuilder()
+    _stringBuilder.append("UPDATE lectures SET subjectId = ")
+    _stringBuilder.append("?")
+    _stringBuilder.append(", seasonId = ")
+    _stringBuilder.append("?")
+    _stringBuilder.append(" WHERE id IN (")
+    val _inputSize: Int = lectureIds.size
+    appendPlaceholders(_stringBuilder, _inputSize)
+    _stringBuilder.append(")")
+    val _sql: String = _stringBuilder.toString()
+    return performSuspending(__db, false, true) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        _stmt.bindLong(_argIndex, targetSubjectId)
+        _argIndex = 2
+        _stmt.bindLong(_argIndex, targetSeasonId)
+        _argIndex = 3
+        for (_item: Long in lectureIds) {
+          _stmt.bindLong(_argIndex, _item)
+          _argIndex++
+        }
+        _stmt.step()
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
+  public override suspend fun deleteSourceLinksByIds(ids: List<Long>) {
+    val _stringBuilder: StringBuilder = StringBuilder()
+    _stringBuilder.append("DELETE FROM source_links WHERE id IN (")
+    val _inputSize: Int = ids.size
+    appendPlaceholders(_stringBuilder, _inputSize)
+    _stringBuilder.append(")")
+    val _sql: String = _stringBuilder.toString()
+    return performSuspending(__db, false, true) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        for (_item: Long in ids) {
+          _stmt.bindLong(_argIndex, _item)
+          _argIndex++
+        }
+        _stmt.step()
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
+  public override suspend fun moveSourceLinks(
+    linkIds: List<Long>,
+    targetSubjectId: Long?,
+    targetSeasonId: Long?,
+    targetLectureId: Long?,
+  ) {
+    val _stringBuilder: StringBuilder = StringBuilder()
+    _stringBuilder.append("UPDATE source_links SET subjectId = ")
+    _stringBuilder.append("?")
+    _stringBuilder.append(", seasonId = ")
+    _stringBuilder.append("?")
+    _stringBuilder.append(", lectureId = ")
+    _stringBuilder.append("?")
+    _stringBuilder.append(" WHERE id IN (")
+    val _inputSize: Int = linkIds.size
+    appendPlaceholders(_stringBuilder, _inputSize)
+    _stringBuilder.append(")")
+    val _sql: String = _stringBuilder.toString()
+    return performSuspending(__db, false, true) { _connection ->
+      val _stmt: SQLiteStatement = _connection.prepare(_sql)
+      try {
+        var _argIndex: Int = 1
+        if (targetSubjectId == null) {
+          _stmt.bindNull(_argIndex)
+        } else {
+          _stmt.bindLong(_argIndex, targetSubjectId)
+        }
+        _argIndex = 2
+        if (targetSeasonId == null) {
+          _stmt.bindNull(_argIndex)
+        } else {
+          _stmt.bindLong(_argIndex, targetSeasonId)
+        }
+        _argIndex = 3
+        if (targetLectureId == null) {
+          _stmt.bindNull(_argIndex)
+        } else {
+          _stmt.bindLong(_argIndex, targetLectureId)
+        }
+        _argIndex = 4
+        for (_item: Long in linkIds) {
+          _stmt.bindLong(_argIndex, _item)
+          _argIndex++
+        }
+        _stmt.step()
+      } finally {
+        _stmt.close()
+      }
+    }
+  }
+
   private
       fun __fetchRelationshiplecturesAscomStudytraktAppDataLectureEntity(_connection: SQLiteConnection,
       _map: LongSparseArray<MutableList<LectureEntity>>) {
@@ -2242,7 +2569,7 @@ public class StudyTraktDao_Impl(
       return
     }
     val _stringBuilder: StringBuilder = StringBuilder()
-    _stringBuilder.append("SELECT `id`,`subjectId`,`seasonId`,`number`,`title`,`durationMinutes`,`status`,`sortOrder`,`updatedAt`,`thumbnailUri`,`overview`,`instructorName`,`assistantName`,`lectureDate`,`rating`,`notes`,`attachmentNote`,`createdAt` FROM `lectures` WHERE `subjectId` IN (")
+    _stringBuilder.append("SELECT `id`,`subjectId`,`seasonId`,`number`,`title`,`durationMinutes`,`status`,`sortOrder`,`updatedAt`,`completedAt`,`thumbnailUri`,`overview`,`instructorName`,`assistantName`,`lectureDate`,`rating`,`notes`,`attachmentNote`,`createdAt` FROM `lectures` WHERE `subjectId` IN (")
     val _inputSize: Int = _map.size()
     appendPlaceholders(_stringBuilder, _inputSize)
     _stringBuilder.append(")")
@@ -2268,15 +2595,16 @@ public class StudyTraktDao_Impl(
       val _columnIndexOfStatus: Int = 6
       val _columnIndexOfSortOrder: Int = 7
       val _columnIndexOfUpdatedAt: Int = 8
-      val _columnIndexOfThumbnailUri: Int = 9
-      val _columnIndexOfOverview: Int = 10
-      val _columnIndexOfInstructorName: Int = 11
-      val _columnIndexOfAssistantName: Int = 12
-      val _columnIndexOfLectureDate: Int = 13
-      val _columnIndexOfRating: Int = 14
-      val _columnIndexOfNotes: Int = 15
-      val _columnIndexOfAttachmentNote: Int = 16
-      val _columnIndexOfCreatedAt: Int = 17
+      val _columnIndexOfCompletedAt: Int = 9
+      val _columnIndexOfThumbnailUri: Int = 10
+      val _columnIndexOfOverview: Int = 11
+      val _columnIndexOfInstructorName: Int = 12
+      val _columnIndexOfAssistantName: Int = 13
+      val _columnIndexOfLectureDate: Int = 14
+      val _columnIndexOfRating: Int = 15
+      val _columnIndexOfNotes: Int = 16
+      val _columnIndexOfAttachmentNote: Int = 17
+      val _columnIndexOfCreatedAt: Int = 18
       while (_stmt.step()) {
         val _tmpKey: Long
         _tmpKey = _stmt.getLong(_itemKeyIndex)
@@ -2307,6 +2635,12 @@ public class StudyTraktDao_Impl(
           _tmpSortOrder = _stmt.getLong(_columnIndexOfSortOrder).toInt()
           val _tmpUpdatedAt: Long
           _tmpUpdatedAt = _stmt.getLong(_columnIndexOfUpdatedAt)
+          val _tmpCompletedAt: Long?
+          if (_stmt.isNull(_columnIndexOfCompletedAt)) {
+            _tmpCompletedAt = null
+          } else {
+            _tmpCompletedAt = _stmt.getLong(_columnIndexOfCompletedAt)
+          }
           val _tmpThumbnailUri: String?
           if (_stmt.isNull(_columnIndexOfThumbnailUri)) {
             _tmpThumbnailUri = null
@@ -2338,7 +2672,7 @@ public class StudyTraktDao_Impl(
           val _tmpCreatedAt: Long
           _tmpCreatedAt = _stmt.getLong(_columnIndexOfCreatedAt)
           _item_1 =
-              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
+              LectureEntity(_tmpId,_tmpSubjectId,_tmpSeasonId,_tmpNumber,_tmpTitle,_tmpDurationMinutes,_tmpStatus,_tmpSortOrder,_tmpUpdatedAt,_tmpCompletedAt,_tmpThumbnailUri,_tmpOverview,_tmpInstructorName,_tmpAssistantName,_tmpLectureDate,_tmpRating,_tmpNotes,_tmpAttachmentNote,_tmpCreatedAt)
           _tmpRelation.add(_item_1)
         }
       }

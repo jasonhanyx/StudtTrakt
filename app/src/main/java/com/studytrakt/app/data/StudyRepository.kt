@@ -54,14 +54,13 @@ class StudyRepository(private val dao: StudyTraktDao) {
     suspend fun saveSubject(
         id: Long = 0L,
         name: String,
-        description: String,
-        teacherName: String,
+        description: String = "",
+        teacherName: String = "",
         assistantName: String = "",
         department: String = "",
-        semester: String,
+        semester: String = "",
         coverColorHex: Long,
         posterUri: String? = null,
-        backdropUri: String? = null,
         rating: Float? = null,
         notes: String = ""
     ): Long {
@@ -77,12 +76,11 @@ class StudyRepository(private val dao: StudyTraktDao) {
                     semester = semester.trim(),
                     coverColorHex = coverColorHex,
                     posterUri = posterUri,
-                    backdropUri = backdropUri,
+                    backdropUri = posterUri,
                     rating = rating,
                     notes = notes.trim()
                 )
             )
-            // Every newly created subject automatically gets a default Season 1
             dao.insertSeason(
                 SeasonEntity(
                     subjectId = subjectId,
@@ -104,13 +102,42 @@ class StudyRepository(private val dao: StudyTraktDao) {
                     semester = semester.trim(),
                     coverColorHex = coverColorHex,
                     posterUri = posterUri,
-                    backdropUri = backdropUri,
+                    backdropUri = posterUri,
                     rating = rating,
                     notes = notes.trim()
                 )
             )
             id
         }
+    }
+
+    suspend fun updateSubjectPoster(subjectId: Long, posterUri: String?) {
+        val existing = dao.getSubjectById(subjectId) ?: return
+        dao.updateSubject(existing.copy(posterUri = posterUri, backdropUri = posterUri))
+    }
+
+    suspend fun updateSubjectMetadata(
+        subjectId: Long,
+        name: String,
+        description: String,
+        teacherName: String,
+        assistantName: String,
+        department: String,
+        semester: String,
+        coverColorHex: Long
+    ) {
+        val existing = dao.getSubjectById(subjectId) ?: return
+        dao.updateSubject(
+            existing.copy(
+                name = name.trim().ifEmpty { existing.name },
+                description = description.trim(),
+                teacherName = teacherName.trim(),
+                assistantName = assistantName.trim(),
+                department = department.trim(),
+                semester = semester.trim(),
+                coverColorHex = coverColorHex
+            )
+        )
     }
 
     suspend fun updateSubjectRatingAndNotes(subjectId: Long, rating: Float?, notes: String) {
@@ -120,6 +147,10 @@ class StudyRepository(private val dao: StudyTraktDao) {
 
     suspend fun deleteSubject(subject: SubjectEntity) {
         dao.deleteSubject(subject)
+    }
+
+    suspend fun deleteSubjectsByIds(ids: List<Long>) {
+        if (ids.isNotEmpty()) dao.deleteSubjectsByIds(ids)
     }
 
     suspend fun getNextSeasonNumber(subjectId: Long): Int = dao.nextSeasonNumber(subjectId)
@@ -159,6 +190,20 @@ class StudyRepository(private val dao: StudyTraktDao) {
         }
     }
 
+    suspend fun updateSeasonRatingAndNotes(seasonId: Long, rating: Float?, review: String, notes: String) {
+        val existing = dao.getSeasonById(seasonId) ?: return
+        dao.updateSeason(existing.copy(rating = rating, review = review.trim(), notes = notes.trim()))
+    }
+
+    suspend fun markAllSubjectLecturesStatus(subjectId: Long, newStatus: LectureStatus) {
+        val lectures = dao.getLecturesForSubjectList(subjectId)
+        lectures.forEach { lecture ->
+            if (lecture.status != newStatus && lecture.status != LectureStatus.CANCELED) {
+                dao.changeLectureStatus(lecture.id, newStatus)
+            }
+        }
+    }
+
     suspend fun swapSeasonOrder(seasons: List<SeasonEntity>, fromIndex: Int, toIndex: Int) {
         if (fromIndex !in seasons.indices || toIndex !in seasons.indices || fromIndex == toIndex) return
         val mutable = seasons.toMutableList()
@@ -168,22 +213,18 @@ class StudyRepository(private val dao: StudyTraktDao) {
         dao.updateSeasons(updated)
     }
 
-    suspend fun updateSeasonRatingAndNotes(seasonId: Long, rating: Float?, review: String, notes: String) {
-        val existing = dao.getSeasonById(seasonId) ?: return
-        dao.updateSeason(existing.copy(rating = rating, review = review.trim(), notes = notes.trim()))
-    }
-
-    suspend fun markAllSubjectLecturesStatus(subjectId: Long, newStatus: LectureStatus) {
-        val lectures = dao.getLecturesForSubjectList(subjectId)
-        lectures.forEach { lecture ->
-            if (lecture.status != newStatus) {
-                dao.changeLectureStatus(lecture.id, newStatus)
-            }
-        }
-    }
-
     suspend fun deleteSeason(season: SeasonEntity) {
         dao.deleteSeason(season)
+    }
+
+    suspend fun deleteSeasonsByIds(ids: List<Long>) {
+        if (ids.isNotEmpty()) dao.deleteSeasonsByIds(ids)
+    }
+
+    suspend fun moveSeasonsToSubject(seasonIds: List<Long>, targetSubjectId: Long) {
+        if (seasonIds.isEmpty()) return
+        dao.moveSeasonsToSubject(seasonIds, targetSubjectId)
+        dao.updateLecturesSubjectForSeasons(seasonIds, targetSubjectId)
     }
 
     suspend fun getNextLectureNumber(seasonId: Long): Int = dao.nextLectureNumber(seasonId)
@@ -213,7 +254,7 @@ class StudyRepository(private val dao: StudyTraktDao) {
                     number = number,
                     title = trimmedTitle,
                     durationMinutes = durationMinutes,
-                    status = LectureStatus.PLAN_TO_STUDY,
+                    status = LectureStatus.NOT_STARTED,
                     sortOrder = nextOrder,
                     overview = overview.trim(),
                     instructorName = instructorName.trim(),
@@ -259,6 +300,16 @@ class StudyRepository(private val dao: StudyTraktDao) {
 
     suspend fun deleteLecture(lecture: LectureEntity) {
         dao.deleteLecture(lecture)
+    }
+
+    suspend fun deleteLecturesByIds(ids: List<Long>) {
+        if (ids.isNotEmpty()) dao.deleteLecturesByIds(ids)
+    }
+
+    suspend fun moveLecturesToSeason(lectureIds: List<Long>, targetSubjectId: Long, targetSeasonId: Long) {
+        if (lectureIds.isNotEmpty()) {
+            dao.moveLecturesToSeason(lectureIds, targetSubjectId, targetSeasonId)
+        }
     }
 
     suspend fun changeLectureStatus(lectureId: Long, newStatus: LectureStatus) {
@@ -316,6 +367,16 @@ class StudyRepository(private val dao: StudyTraktDao) {
 
     suspend fun deleteSourceLink(link: SourceLinkEntity) {
         dao.deleteSourceLink(link)
+    }
+
+    suspend fun deleteSourceLinksByIds(ids: List<Long>) {
+        if (ids.isNotEmpty()) dao.deleteSourceLinksByIds(ids)
+    }
+
+    suspend fun moveSourceLinks(linkIds: List<Long>, targetSubjectId: Long?, targetSeasonId: Long?, targetLectureId: Long?) {
+        if (linkIds.isNotEmpty()) {
+            dao.moveSourceLinks(linkIds, targetSubjectId, targetSeasonId, targetLectureId)
+        }
     }
 
     suspend fun startStudySession(subjectId: Long, lectureId: Long? = null) {

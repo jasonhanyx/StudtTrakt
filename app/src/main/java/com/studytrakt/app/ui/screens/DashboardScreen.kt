@@ -1,7 +1,9 @@
 package com.studytrakt.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,13 +15,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Star
@@ -28,6 +33,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,23 +49,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.studytrakt.app.data.LectureEntity
 import com.studytrakt.app.data.LectureStatus
 import com.studytrakt.app.data.StudyHistoryEntity
 import com.studytrakt.app.data.StudySessionEntity
+import com.studytrakt.app.data.SubjectEntity
 import com.studytrakt.app.data.SubjectWithLectures
 import com.studytrakt.app.ui.ContinueStudyingItem
 import com.studytrakt.app.ui.DashboardState
 import com.studytrakt.app.ui.components.ActiveStudySessionBanner
+import com.studytrakt.app.ui.components.AddSubjectDialog
+import com.studytrakt.app.ui.components.ConfirmDeleteDialog
+import com.studytrakt.app.ui.components.GlassButton
+import com.studytrakt.app.ui.components.GlassCard
+import com.studytrakt.app.ui.components.HistoryStatusBadge
+import com.studytrakt.app.ui.components.SelectionTopAppBar
 import com.studytrakt.app.ui.components.StatusBadge
 import com.studytrakt.app.ui.components.StatusPickerBottomSheet
-import com.studytrakt.app.ui.components.SubjectEditorDialog
 import com.studytrakt.app.ui.components.TraktAsyncImage
 import com.studytrakt.app.ui.components.TraktProgressBar
 import com.studytrakt.app.ui.components.formatTimestamp
 import com.studytrakt.app.ui.theme.BgCard
 import com.studytrakt.app.ui.theme.BgElevated
+import com.studytrakt.app.ui.theme.BgPrimary
 import com.studytrakt.app.ui.theme.BorderSubtle
+import com.studytrakt.app.ui.theme.StatusUpTo
 import com.studytrakt.app.ui.theme.TextMuted
 import com.studytrakt.app.ui.theme.TextPrimary
 import com.studytrakt.app.ui.theme.TextSecondary
@@ -72,148 +88,228 @@ fun DashboardScreen(
     onStopSession: () -> Unit,
     onOpenSubject: (Long) -> Unit,
     onOpenEpisode: (Long) -> Unit,
-    onAddSubject: (
-        name: String,
-        desc: String,
-        teacher: String,
-        assistant: String,
-        department: String,
-        semester: String,
-        colorHex: Long,
-        posterUri: String?,
-        backdropUri: String?
-    ) -> Unit,
+    onAddSubject: (name: String, posterUri: String?, colorHex: Long) -> Unit,
+    onEditSubjectSimple: (id: Long, name: String, posterUri: String?, colorHex: Long) -> Unit,
+    onDeleteSubjects: (List<Long>) -> Unit,
     onChangeLectureStatus: (Long, LectureStatus) -> Unit
 ) {
     var showAddSubject by remember { mutableStateOf(false) }
+    var editingSubject by remember { mutableStateOf<SubjectEntity?>(null) }
     var statusPickerLecture by remember { mutableStateOf<LectureEntity?>(null) }
+    var selectedSubjectIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "StudyTrakt",
-                        style = MaterialTheme.typography.headlineLarge
-                    )
-                    Text(
-                        text = "Subjects as series · Lectures as episodes",
-                        style = MaterialTheme.typography.bodyMedium
+    val selectionActive = selectedSubjectIds.isNotEmpty()
+    val localBackdrop = rememberLayerBackdrop()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(localBackdrop),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (selectionActive) 84.dp else 16.dp,
+                bottom = 112.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            if (!selectionActive) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "StudyTrakt",
+                                style = MaterialTheme.typography.headlineLarge
+                            )
+                            Text(
+                                text = "Subjects as series · Lectures as episodes",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        GlassButton(
+                            backdrop = localBackdrop,
+                            onClick = { showAddSubject = true },
+                            tint = Color(0xD9ED1C24),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Add Subject", color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            if (activeSession != null) {
+                item {
+                    ActiveStudySessionBanner(
+                        session = activeSession,
+                        onStop = onStopSession
                     )
                 }
-                Button(
-                    onClick = { showAddSubject = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = TraktRed),
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+            }
+
+            item {
+                OverallProgressCard(state = state, backdrop = localBackdrop)
+            }
+
+            if (state.continueStudying.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Continue Studying",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(state.continueStudying, key = { "${it.subject.id}_${it.lecture.id}" }) { item ->
+                                ContinueStudyingCard(
+                                    item = item,
+                                    onOpenEpisode = { onOpenEpisode(item.lecture.id) },
+                                    onChangeStatus = { statusPickerLecture = item.lecture }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add Subject")
-                }
-            }
-        }
-
-        if (activeSession != null) {
-            item {
-                ActiveStudySessionBanner(
-                    session = activeSession,
-                    onStop = onStopSession
-                )
-            }
-        }
-
-        item {
-            OverallProgressCard(state = state)
-        }
-
-        if (state.continueStudying.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Continue Studying",
+                        text = "Your Subjects (${state.subjects.size})",
                         style = MaterialTheme.typography.titleLarge
                     )
-                    LazyRow(
+                    if (state.subjects.isNotEmpty() && !selectionActive) {
+                        Text(
+                            text = "Long-press to select",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                    }
+                }
+            }
+
+            if (state.subjects.isEmpty()) {
+                item {
+                    EmptySubjectsCard(onAddSubject = { showAddSubject = true })
+                }
+            } else {
+                val rows = state.subjects.chunked(2)
+                items(rows) { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(state.continueStudying, key = { "${it.subject.id}_${it.lecture.id}" }) { item ->
-                            ContinueStudyingCard(
-                                item = item,
-                                onOpenEpisode = { onOpenEpisode(item.lecture.id) },
-                                onChangeStatus = { statusPickerLecture = item.lecture }
+                        rowItems.forEach { swl ->
+                            val isSelected = swl.subject.id in selectedSubjectIds
+                            SubjectPosterCard(
+                                item = swl,
+                                selected = isSelected,
+                                onClick = {
+                                    if (selectionActive) {
+                                        selectedSubjectIds = if (isSelected) {
+                                            selectedSubjectIds - swl.subject.id
+                                        } else {
+                                            selectedSubjectIds + swl.subject.id
+                                        }
+                                    } else {
+                                        onOpenSubject(swl.subject.id)
+                                    }
+                                },
+                                onLongClick = {
+                                    selectedSubjectIds = selectedSubjectIds + swl.subject.id
+                                },
+                                modifier = Modifier.weight(1f)
                             )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            if (state.recentHistory.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Recently Studied",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        state.recentHistory.forEach { event ->
+                            RecentActivityRow(
+                                event = event,
+                                onClick = { onOpenEpisode(event.lectureId) }
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
                         }
                     }
                 }
             }
         }
 
-        item {
-            Text(
-                text = "Your Subjects (${state.subjects.size})",
-                style = MaterialTheme.typography.titleLarge
+        if (selectionActive) {
+            SelectionTopAppBar(
+                selectedCount = selectedSubjectIds.size,
+                allSelected = selectedSubjectIds.size == state.subjects.size && state.subjects.isNotEmpty(),
+                onCancel = { selectedSubjectIds = emptySet() },
+                onSelectAll = { selectedSubjectIds = state.subjects.map { it.subject.id }.toSet() },
+                onClear = { selectedSubjectIds = emptySet() },
+                onEdit = {
+                    val id = selectedSubjectIds.firstOrNull()
+                    editingSubject = state.subjects.firstOrNull { it.subject.id == id }?.subject
+                    selectedSubjectIds = emptySet()
+                },
+                onDelete = { showBulkDeleteConfirm = true },
+                backdrop = localBackdrop
             )
-        }
-
-        if (state.subjects.isEmpty()) {
-            item {
-                EmptySubjectsCard(onAddSubject = { showAddSubject = true })
-            }
-        } else {
-            val rows = state.subjects.chunked(2)
-            items(rows) { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    rowItems.forEach { swl ->
-                        SubjectPosterCard(
-                            item = swl,
-                            onClick = { onOpenSubject(swl.subject.id) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (rowItems.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        if (state.recentHistory.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Recently Studied",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    state.recentHistory.forEach { event ->
-                        RecentActivityRow(
-                            event = event,
-                            onClick = { onOpenEpisode(event.lectureId) }
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                }
-            }
         }
     }
 
     if (showAddSubject) {
-        SubjectEditorDialog(
+        AddSubjectDialog(
             onDismiss = { showAddSubject = false },
-            onSave = { name, desc, teacher, assistant, department, semester, color, posterUri, backdropUri ->
-                onAddSubject(name, desc, teacher, assistant, department, semester, color, posterUri, backdropUri)
+            onSave = { name, posterUri, color ->
+                onAddSubject(name, posterUri, color)
                 showAddSubject = false
+            }
+        )
+    }
+
+    editingSubject?.let { subj ->
+        AddSubjectDialog(
+            initialSubject = subj,
+            onDismiss = { editingSubject = null },
+            onSave = { name, posterUri, color ->
+                onEditSubjectSimple(subj.id, name, posterUri, color)
+                editingSubject = null
+            }
+        )
+    }
+
+    if (showBulkDeleteConfirm) {
+        ConfirmDeleteDialog(
+            title = "Delete ${selectedSubjectIds.size} Subject(s)",
+            message = "Delete selected subjects and all their seasons, episodes, and history? This cannot be undone.",
+            onDismiss = { showBulkDeleteConfirm = false },
+            onConfirm = {
+                onDeleteSubjects(selectedSubjectIds.toList())
+                selectedSubjectIds = emptySet()
+                showBulkDeleteConfirm = false
             }
         )
     }
@@ -230,40 +326,50 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun OverallProgressCard(state: DashboardState) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = BgCard,
-        border = BorderStroke(1.dp, BorderSubtle),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+private fun OverallProgressCard(
+    state: DashboardState,
+    backdrop: com.kyant.backdrop.backdrops.LayerBackdrop
+) {
+    val m = state.overallMetrics
+    GlassCard(backdrop = backdrop) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Overall Study Progress",
+                        text = "Academic Progress",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "${state.completedLectures} of ${state.totalLectures} lectures completed",
+                        text = "${m.completedCount} done · ${m.reachedCount} reached of ${m.totalApplicable} applicable",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
                 Text(
-                    text = "${state.overallPercent}%",
+                    text = "${m.completionPercent}%",
                     style = MaterialTheme.typography.headlineMedium,
                     color = TraktRed
                 )
             }
-            val fraction = if (state.totalLectures == 0) 0f else state.completedLectures.toFloat() / state.totalLectures
-            TraktProgressBar(progress = fraction, color = TraktRed)
+            TraktProgressBar(progress = m.completionFraction, color = TraktRed)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Reached (UP TO): ${m.reachedPercent}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StatusUpTo
+                )
+                Text(
+                    text = "${m.remainingCount} remaining" + if (m.canceledCount > 0) " · ${m.canceledCount} canceled" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+            }
         }
     }
 }
@@ -331,25 +437,31 @@ private fun ContinueStudyingCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SubjectPosterCard(
     item: SubjectWithLectures,
+    selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val posterColor = Color(item.subject.coverColorHex)
+    val m = item.metrics
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = BgCard,
-        border = BorderStroke(1.dp, BorderSubtle),
-        modifier = modifier
+        color = if (selected) TraktRed.copy(alpha = 0.14f) else BgCard,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) TraktRed else BorderSubtle),
+        modifier = modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick
+        )
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(120.dp)
+                    .height(126.dp)
             ) {
                 TraktAsyncImage(
                     imageUri = item.subject.posterUri,
@@ -369,7 +481,18 @@ private fun SubjectPosterCard(
                         )
                         .padding(10.dp)
                 ) {
-                    if (item.subject.semester.isNotBlank()) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = TraktRed,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                        )
+                    } else if (item.subject.semester.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = Color.Black.copy(alpha = 0.45f),
@@ -416,7 +539,7 @@ private fun SubjectPosterCard(
                         modifier = Modifier.align(Alignment.BottomEnd)
                     ) {
                         Text(
-                            text = "${item.completionPercent}%",
+                            text = "${m.completionPercent}%",
                             style = MaterialTheme.typography.labelMedium.copy(
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -437,12 +560,12 @@ private fun SubjectPosterCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${item.seasons.size}S · ${item.completedLectures}/${item.totalLectures} eps",
+                    text = "${item.seasons.size}S · ${m.completedCount}/${m.totalApplicable} done",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
                 TraktProgressBar(
-                    progress = item.completionFraction,
+                    progress = m.completionFraction,
                     color = posterColor
                 )
             }
@@ -485,7 +608,7 @@ private fun RecentActivityRow(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            StatusBadge(status = event.newStatus)
+            HistoryStatusBadge(rawStatus = event.newStatus)
         }
     }
 }

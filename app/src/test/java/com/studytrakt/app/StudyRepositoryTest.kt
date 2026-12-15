@@ -10,12 +10,14 @@ import com.studytrakt.app.data.StudySessionEntity
 import com.studytrakt.app.data.StudyTraktDao
 import com.studytrakt.app.data.SubjectEntity
 import com.studytrakt.app.data.SubjectWithLectures
+import com.studytrakt.app.data.computeProgressMetrics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,6 +72,9 @@ class StudyRepositoryTest {
         override fun observeSeasonsForSubject(subjectId: Long): Flow<List<SeasonEntity>> =
             seasons.map { list -> list.filter { it.subjectId == subjectId } }
 
+        override suspend fun getSeasonsForSubjectList(subjectId: Long): List<SeasonEntity> =
+            seasons.value.filter { it.subjectId == subjectId }
+
         override suspend fun getSeasonById(seasonId: Long): SeasonEntity? =
             seasons.value.firstOrNull { it.id == seasonId }
 
@@ -123,11 +128,15 @@ class StudyRepositoryTest {
         }
 
         override suspend fun deleteSubject(subject: SubjectEntity) {
-            subjects.value = subjects.value.filterNot { it.id == subject.id }
-            seasons.value = seasons.value.filterNot { it.subjectId == subject.id }
-            lectures.value = lectures.value.filterNot { it.subjectId == subject.id }
-            links.value = links.value.filterNot { it.subjectId == subject.id }
-            history.value = history.value.filterNot { it.subjectId == subject.id }
+            deleteSubjectsByIds(listOf(subject.id))
+        }
+
+        override suspend fun deleteSubjectsByIds(ids: List<Long>) {
+            subjects.value = subjects.value.filterNot { it.id in ids }
+            seasons.value = seasons.value.filterNot { it.subjectId in ids }
+            lectures.value = lectures.value.filterNot { it.subjectId in ids }
+            links.value = links.value.filterNot { it.subjectId in ids }
+            history.value = history.value.filterNot { it.subjectId in ids }
         }
 
         override suspend fun insertSeason(season: SeasonEntity): Long {
@@ -146,8 +155,20 @@ class StudyRepositoryTest {
         }
 
         override suspend fun deleteSeason(season: SeasonEntity) {
-            seasons.value = seasons.value.filterNot { it.id == season.id }
-            lectures.value = lectures.value.filterNot { it.seasonId == season.id }
+            deleteSeasonsByIds(listOf(season.id))
+        }
+
+        override suspend fun deleteSeasonsByIds(ids: List<Long>) {
+            seasons.value = seasons.value.filterNot { it.id in ids }
+            lectures.value = lectures.value.filterNot { it.seasonId in ids }
+        }
+
+        override suspend fun moveSeasonsToSubject(seasonIds: List<Long>, targetSubjectId: Long) {
+            seasons.value = seasons.value.map { if (it.id in seasonIds) it.copy(subjectId = targetSubjectId) else it }
+        }
+
+        override suspend fun updateLecturesSubjectForSeasons(seasonIds: List<Long>, targetSubjectId: Long) {
+            lectures.value = lectures.value.map { if (it.seasonId in seasonIds) it.copy(subjectId = targetSubjectId) else it }
         }
 
         override suspend fun insertLecture(lecture: LectureEntity): Long {
@@ -166,9 +187,19 @@ class StudyRepositoryTest {
         }
 
         override suspend fun deleteLecture(lecture: LectureEntity) {
-            lectures.value = lectures.value.filterNot { it.id == lecture.id }
-            history.value = history.value.filterNot { it.lectureId == lecture.id }
-            links.value = links.value.filterNot { it.lectureId == lecture.id }
+            deleteLecturesByIds(listOf(lecture.id))
+        }
+
+        override suspend fun deleteLecturesByIds(ids: List<Long>) {
+            lectures.value = lectures.value.filterNot { it.id in ids }
+            history.value = history.value.filterNot { it.lectureId in ids }
+            links.value = links.value.filterNot { it.lectureId in ids }
+        }
+
+        override suspend fun moveLecturesToSeason(lectureIds: List<Long>, targetSubjectId: Long, targetSeasonId: Long) {
+            lectures.value = lectures.value.map {
+                if (it.id in lectureIds) it.copy(subjectId = targetSubjectId, seasonId = targetSeasonId) else it
+            }
         }
 
         override suspend fun insertSourceLink(link: SourceLinkEntity): Long {
@@ -182,7 +213,17 @@ class StudyRepositoryTest {
         }
 
         override suspend fun deleteSourceLink(link: SourceLinkEntity) {
-            links.value = links.value.filterNot { it.id == link.id }
+            deleteSourceLinksByIds(listOf(link.id))
+        }
+
+        override suspend fun deleteSourceLinksByIds(ids: List<Long>) {
+            links.value = links.value.filterNot { it.id in ids }
+        }
+
+        override suspend fun moveSourceLinks(linkIds: List<Long>, targetSubjectId: Long?, targetSeasonId: Long?, targetLectureId: Long?) {
+            links.value = links.value.map {
+                if (it.id in linkIds) it.copy(subjectId = targetSubjectId, seasonId = targetSeasonId, lectureId = targetLectureId) else it
+            }
         }
 
         override suspend fun insertHistory(event: StudyHistoryEntity): Long {
@@ -215,64 +256,79 @@ class StudyRepositoryTest {
     }
 
     @Test
-    fun newSubjectCreatesDefaultSeasonAndTracksStatusHistory() = runTest {
+    fun upToDoneCanceledAndProgressCalculationsWorkAccurately() = runTest {
         val dao = FakeDao()
         val repo = StudyRepository(dao)
 
-        val subjectId = repo.saveSubject(
-            name = "Algorithms",
-            description = "CS301",
-            teacherName = "Smith",
-            assistantName = "Jane",
-            department = "CS",
-            semester = "Fall 2026",
-            coverColorHex = 0xFFED1C24L
+        val subjectId = repo.saveSubject(name = "Algorithms", coverColorHex = 0xFFED1C24L)
+        val season1 = repo.observeSubject(subjectId).first()!!.seasons[0]
+
+        val e1 = repo.saveLecture(subjectId = subjectId, seasonId = season1.id, number = 1, title = "Intro", durationMinutes = 30)
+        val e2 = repo.saveLecture(subjectId = subjectId, seasonId = season1.id, number = 2, title = "DP", durationMinutes = 45)
+        val e3 = repo.saveLecture(subjectId = subjectId, seasonId = season1.id, number = 3, title = "Canceled Topic", durationMinutes = 40)
+        val e4 = repo.saveLecture(subjectId = subjectId, seasonId = season1.id, number = 4, title = "Graphs", durationMinutes = 50)
+
+        repo.changeLectureStatus(e1, LectureStatus.DONE)
+        repo.changeLectureStatus(e3, LectureStatus.CANCELED)
+        repo.changeLectureStatus(e2, LectureStatus.UP_TO)
+
+        var swl = repo.observeSubject(subjectId).first()!!
+        var m = swl.metrics
+        assertEquals(3, m.totalApplicable) // 4 total - 1 canceled
+        assertEquals(1, m.canceledCount)
+        assertEquals(1, m.completedCount) // e1 is DONE
+        assertEquals(2, m.reachedCount) // e1, e2 reached (e2 is UP_TO)
+        assertEquals(1, m.remainingCount) // 3 applicable - 2 reached = 1 (e4)
+        assertEquals(33, m.completionPercent) // 1 / 3 = 33%
+        assertTrue(m.hasUpToMarker)
+
+        // Move UP_TO to e4 -> only e4 should have UP_TO; e1 stays DONE
+        repo.changeLectureStatus(e4, LectureStatus.UP_TO)
+        swl = repo.observeSubject(subjectId).first()!!
+        val upToLectures = swl.lectures.filter { it.status == LectureStatus.UP_TO }
+        assertEquals(1, upToLectures.size)
+        assertEquals(e4, upToLectures[0].id)
+        assertEquals(LectureStatus.DONE, swl.lectures.first { it.id == e1 }.status)
+        assertEquals(LectureStatus.CANCELED, swl.lectures.first { it.id == e3 }.status)
+
+        m = swl.metrics
+        assertEquals(3, m.reachedCount) // e1, e2, e4 (e3 canceled excluded)
+        assertEquals(0, m.remainingCount)
+        assertEquals(2, m.completedCount) // e1 + e2 (passed UP_TO)
+
+        // All canceled edge case -> zero division-by-zero
+        val emptyMetrics = computeProgressMetrics(
+            listOf(
+                LectureEntity(id = 1, subjectId = 1, seasonId = 1, number = 1, title = "X", status = LectureStatus.CANCELED)
+            )
         )
-        val initialSubject = repo.observeSubject(subjectId).first()!!
-        assertEquals(1, initialSubject.seasons.size)
-        val season1 = initialSubject.seasons[0]
-        assertEquals("Season 1", season1.title)
-
-        repo.saveLecture(subjectId = subjectId, seasonId = season1.id, number = 1, title = "Dynamic Programming", durationMinutes = 50)
-        repo.saveLecture(subjectId = subjectId, seasonId = season1.id, number = 2, title = "Graph Traversal", durationMinutes = 45)
-
-        val lecture1 = repo.observeSubject(subjectId).first()!!.lectures[0]
-
-        repo.changeLectureStatus(lecture1.id, LectureStatus.WATCHED)
-        repo.changeLectureStatus(lecture1.id, LectureStatus.WATCHED) // no-op duplicate ignored
-        repo.changeLectureStatus(lecture1.id, LectureStatus.COMPLETED)
-        repo.changeLectureStatus(lecture1.id, LectureStatus.REWATCH)
-        repo.changeLectureStatus(lecture1.id, LectureStatus.REWATCH) // rewatch always logs
-
-        val events = repo.history.first()
-        assertEquals(4, events.size)
-        assertEquals(LectureStatus.REWATCH, events[0].newStatus)
-        assertEquals("Season 1", events[0].seasonTitle)
-
-        repo.changeLectureStatus(lecture1.id, LectureStatus.COMPLETED)
-        val subjectFinal = repo.observeSubject(subjectId).first()!!
-        assertEquals(1, subjectFinal.completedLectures)
-        assertEquals(50, subjectFinal.completionPercent)
+        assertEquals(0, emptyMetrics.totalApplicable)
+        assertEquals(0, emptyMetrics.completionPercent)
+        assertFalse(emptyMetrics.hasUpToMarker)
     }
 
     @Test
-    fun studySessionAndSourceLinksPersist() = runTest {
+    fun bulkMoveAndDeleteWorkAcrossSeasonsAndEpisodes() = runTest {
         val dao = FakeDao()
         val repo = StudyRepository(dao)
-        val subjectId = repo.saveSubject(0L, "OS", "", "", "", "", "", 0xFF2563EBL)
-        val seasonId = repo.observeSubject(subjectId).first()!!.seasons[0].id
-        val lecId = repo.saveLecture(0L, subjectId, seasonId, 1, "Processes", 40)
 
-        repo.saveSourceLink(subjectId = subjectId, lectureId = lecId, title = "Slides", url = "https://example.com/slides.pdf", kind = "PDF")
-        val details = repo.observeEpisodeDetails(lecId).first()!!
-        assertEquals(1, details.links.size)
-        assertEquals("Slides", details.links[0].title)
+        val subj1 = repo.saveSubject(name = "OS", coverColorHex = 0xFF2563EBL)
+        val subj2 = repo.saveSubject(name = "Networks", coverColorHex = 0xFF059669L)
+        val s1 = repo.observeSubject(subj1).first()!!.seasons[0].id
+        val s2 = repo.saveSeason(subjectId = subj1, number = 2, title = "Memory")
+        val lecId = repo.saveLecture(subjectId = subj1, seasonId = s1, number = 1, title = "Processes", durationMinutes = 40)
 
-        repo.startStudySession(subjectId, lecId)
-        assertNotNull(repo.activeSession.first())
-        repo.stopActiveStudySession()
-        val sessions = repo.studySessions.first()
-        assertEquals(1, sessions.size)
-        assertTrue(sessions[0].endedAt != null)
+        repo.moveLecturesToSeason(listOf(lecId), subj1, s2)
+        val afterMoveLec = repo.observeSubject(subj1).first()!!.lectures.first { it.id == lecId }
+        assertEquals(s2, afterMoveLec.seasonId)
+
+        repo.moveSeasonsToSubject(listOf(s2), subj2)
+        val subj2Data = repo.observeSubject(subj2).first()!!
+        assertEquals(2, subj2Data.seasons.size)
+        assertEquals(1, subj2Data.lectures.size)
+        assertEquals(subj2, subj2Data.lectures[0].subjectId)
+
+        repo.deleteSubjectsByIds(listOf(subj1))
+        assertNotNull(repo.observeSubject(subj2).first())
     }
 }

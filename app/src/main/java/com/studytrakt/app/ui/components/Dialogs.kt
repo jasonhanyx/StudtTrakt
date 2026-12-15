@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +80,8 @@ import kotlin.math.roundToInt
 fun ImagePickerField(
     label: String,
     value: String?,
+    fallbackColor: Color = TraktRed,
+    showPreview: Boolean = false,
     onValueChange: (String?) -> Unit
 ) {
     val context = LocalContext.current
@@ -94,8 +98,40 @@ fun ImagePickerField(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text = label, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+        if (showPreview && !value.isNullOrBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.size(width = 64.dp, height = 92.dp)
+                ) {
+                    TraktAsyncImage(
+                        imageUri = value,
+                        fallbackColor = fallbackColor,
+                        contentDescription = "Poster preview",
+                        targetWidthPx = 220,
+                        targetHeightPx = 320,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { launcher.launch(arrayOf("image/*")) },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Replace")
+                    }
+                    TextButton(onClick = { onValueChange(null) }) {
+                        Text("Remove", color = TraktRed)
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -125,38 +161,26 @@ fun ImagePickerField(
     }
 }
 
+/**
+ * Simplified New Subject dialog: ONLY Subject Name (required), Poster Image, and Accent Color.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SubjectEditorDialog(
+fun AddSubjectDialog(
     initialSubject: SubjectEntity? = null,
     onDismiss: () -> Unit,
-    onSave: (
-        name: String,
-        description: String,
-        teacher: String,
-        assistant: String,
-        department: String,
-        semester: String,
-        colorHex: Long,
-        posterUri: String?,
-        backdropUri: String?
-    ) -> Unit
+    onSave: (name: String, posterUri: String?, colorHex: Long) -> Unit
 ) {
     var name by remember { mutableStateOf(initialSubject?.name ?: "") }
-    var description by remember { mutableStateOf(initialSubject?.description ?: "") }
-    var teacher by remember { mutableStateOf(initialSubject?.teacherName ?: "") }
-    var assistant by remember { mutableStateOf(initialSubject?.assistantName ?: "") }
-    var department by remember { mutableStateOf(initialSubject?.department ?: "") }
-    var semester by remember { mutableStateOf(initialSubject?.semester ?: "") }
     var posterUri by remember { mutableStateOf(initialSubject?.posterUri) }
-    var backdropUri by remember { mutableStateOf(initialSubject?.backdropUri) }
     var selectedColor by remember {
         mutableLongStateOf(initialSubject?.coverColorHex ?: SubjectPosterPalette.first())
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 text = if (initialSubject == null) "New Subject" else "Edit Subject",
@@ -166,7 +190,7 @@ fun SubjectEditorDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
                     value = name,
@@ -175,50 +199,12 @@ fun SubjectEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = department,
-                    onValueChange = { department = it },
-                    label = { Text("Department / Category (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = semester,
-                    onValueChange = { semester = it },
-                    label = { Text("Academic Semester (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = teacher,
-                    onValueChange = { teacher = it },
-                    label = { Text("Doctor / Instructor (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = assistant,
-                    onValueChange = { assistant = it },
-                    label = { Text("Assistant / TA (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Overview / Description (optional)") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
                 ImagePickerField(
                     label = "Poster Image (optional)",
                     value = posterUri,
+                    fallbackColor = Color(selectedColor),
+                    showPreview = true,
                     onValueChange = { posterUri = it }
-                )
-                ImagePickerField(
-                    label = "Backdrop Image (optional)",
-                    value = backdropUri,
-                    onValueChange = { backdropUri = it }
                 )
                 Text(
                     text = "Accent Color",
@@ -259,15 +245,219 @@ fun SubjectEditorDialog(
         },
         confirmButton = {
             Button(
-                onClick = {
-                    onSave(name, description, teacher, assistant, department, semester, selectedColor, posterUri, backdropUri)
-                },
+                onClick = { onSave(name, posterUri, selectedColor) },
                 enabled = name.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = TraktRed)
             ) {
                 Text("Save")
             }
         },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SubjectMetadataDialog(
+    subject: SubjectEntity,
+    onDismiss: () -> Unit,
+    onSave: (
+        name: String,
+        description: String,
+        teacher: String,
+        assistant: String,
+        department: String,
+        semester: String,
+        colorHex: Long
+    ) -> Unit
+) {
+    var name by remember { mutableStateOf(subject.name) }
+    var description by remember { mutableStateOf(subject.description) }
+    var teacher by remember { mutableStateOf(subject.teacherName) }
+    var assistant by remember { mutableStateOf(subject.assistantName) }
+    var department by remember { mutableStateOf(subject.department) }
+    var semester by remember { mutableStateOf(subject.semester) }
+    var selectedColor by remember { mutableLongStateOf(subject.coverColorHex) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Edit Subject Details", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Subject Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = teacher,
+                    onValueChange = { teacher = it },
+                    label = { Text("Doctor / Instructor") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = assistant,
+                    onValueChange = { assistant = it },
+                    label = { Text("Assistant / TA") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = department,
+                    onValueChange = { department = it },
+                    label = { Text("Department / Category") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = semester,
+                    onValueChange = { semester = it },
+                    label = { Text("Academic Year / Semester") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description / Overview") },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Accent Color", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SubjectPosterPalette.forEach { hex ->
+                        val isSelected = selectedColor == hex
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex))
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) TextPrimary else BorderSubtle,
+                                    shape = CircleShape
+                                )
+                                .clickable { selectedColor = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, description, teacher, assistant, department, semester, selectedColor) },
+                enabled = name.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = TraktRed)
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+fun SubjectPosterDialog(
+    initialPosterUri: String?,
+    fallbackColor: Color,
+    onDismiss: () -> Unit,
+    onSave: (String?) -> Unit
+) {
+    var posterUri by remember { mutableStateOf(initialPosterUri) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Subject Poster", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            ImagePickerField(
+                label = "Used for both Poster and Backdrop",
+                value = posterUri,
+                fallbackColor = fallbackColor,
+                showPreview = true,
+                onValueChange = { posterUri = it }
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(posterUri) },
+                colors = ButtonDefaults.buttonColors(containerColor = TraktRed)
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+fun MoveTargetDialog(
+    title: String,
+    targets: List<Pair<Long, String>>,
+    onDismiss: () -> Unit,
+    onSelectTarget: (Long) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            if (targets.isEmpty()) {
+                Text("No destination targets available.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            } else {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    targets.forEach { (id, label) ->
+                        Surface(
+                            onClick = { onSelectTarget(id) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = BgCard,
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = TextSecondary)
@@ -291,7 +481,8 @@ fun SeasonEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 text = if (initialSeason == null) "New Season" else "Edit Season",
@@ -328,6 +519,7 @@ fun SeasonEditorDialog(
                 ImagePickerField(
                     label = "Season Poster (optional)",
                     value = posterUri,
+                    showPreview = true,
                     onValueChange = { posterUri = it }
                 )
             }
@@ -382,7 +574,8 @@ fun LectureEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 text = if (initialLecture == null) "Add Episode" else "Edit Episode",
@@ -487,7 +680,8 @@ fun SourceLinkEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
         title = {
             Text(
                 text = if (initialLink == null) "Add Source Link" else "Edit Source Link",
@@ -557,7 +751,8 @@ fun RatingAndNotesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -621,7 +816,8 @@ fun ConfirmDeleteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface,
+        containerColor = BgSurface.copy(alpha = 0.95f),
+        shape = RoundedCornerShape(28.dp),
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
@@ -647,9 +843,17 @@ fun StatusPickerBottomSheet(
     onDismiss: () -> Unit,
     onSelectStatus: (LectureStatus) -> Unit
 ) {
+    val orderedStatuses = listOf(
+        LectureStatus.UP_TO,
+        LectureStatus.DONE,
+        LectureStatus.CANCELED,
+        LectureStatus.NOT_STARTED
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface
+        containerColor = BgSurface.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
@@ -664,12 +868,12 @@ fun StatusPickerBottomSheet(
                 color = TextPrimary
             )
             Text(
-                text = "Update lecture status (logs a new history event)",
+                text = "Select lecture status",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
             Spacer(modifier = Modifier.height(4.dp))
-            LectureStatus.entries.forEach { status ->
+            orderedStatuses.forEach { status ->
                 val isCurrent = lecture.status == status
                 val accent = status.accentColor()
                 Surface(
@@ -679,10 +883,7 @@ fun StatusPickerBottomSheet(
                     },
                     shape = RoundedCornerShape(12.dp),
                     color = if (isCurrent) accent.copy(alpha = 0.16f) else BgCard,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isCurrent) accent else BorderSubtle
-                    ),
+                    border = BorderStroke(1.dp, if (isCurrent) accent else BorderSubtle),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -716,10 +917,7 @@ fun StatusPickerBottomSheet(
                             }
                         }
                         if (isCurrent) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = BgElevated
-                            ) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = BgElevated) {
                                 Text(
                                     text = "Current",
                                     style = MaterialTheme.typography.labelSmall,
@@ -736,9 +934,8 @@ fun StatusPickerBottomSheet(
 }
 
 private fun statusDescription(status: LectureStatus): String = when (status) {
-    LectureStatus.PLAN_TO_STUDY -> "Not started yet"
-    LectureStatus.WATCHED -> "Attended or watched the lecture"
-    LectureStatus.STUDIED -> "Reviewed notes and studied material"
-    LectureStatus.COMPLETED -> "Finished studying and understood"
-    LectureStatus.REWATCH -> "Needs another review session"
+    LectureStatus.UP_TO -> "Latest reached point (moves subject UP TO marker)"
+    LectureStatus.DONE -> "Studied and completed"
+    LectureStatus.CANCELED -> "Excluded from syllabus and completion math"
+    LectureStatus.NOT_STARTED -> "Reset to unstarted"
 }

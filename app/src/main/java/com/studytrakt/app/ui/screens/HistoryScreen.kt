@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -22,9 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.studytrakt.app.data.LectureStatus
 import com.studytrakt.app.data.StudyHistoryEntity
-import com.studytrakt.app.ui.components.StatusBadge
+import com.studytrakt.app.ui.components.GlassSegmentedControl
+import com.studytrakt.app.ui.components.HistoryStatusBadge
 import com.studytrakt.app.ui.components.formatTimestamp
 import com.studytrakt.app.ui.theme.BgCard
 import com.studytrakt.app.ui.theme.BorderSubtle
@@ -41,16 +45,19 @@ fun HistoryScreen(
     onOpenEpisode: (Long) -> Unit
 ) {
     val filters = listOf(
-        null to "All Activities",
-        LectureStatus.WATCHED to "Watched",
-        LectureStatus.STUDIED to "Studied",
-        LectureStatus.COMPLETED to "Completed",
-        LectureStatus.REWATCH to "Rewatch"
+        null to "All",
+        LectureStatus.UP_TO to "Up To",
+        LectureStatus.DONE to "Done",
+        LectureStatus.CANCELED to "Canceled"
     )
+    val localBackdrop = rememberLayerBackdrop()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(localBackdrop)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -67,20 +74,14 @@ fun HistoryScreen(
         }
 
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filters) { (status, label) ->
-                    val selected = selectedFilter == status
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectFilter(status) },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = TraktRed,
-                            selectedLabelColor = TextPrimary
-                        )
-                    )
-                }
-            }
+            GlassSegmentedControl(
+                items = filters.map { it.first },
+                selectedItem = selectedFilter,
+                onSelect = onSelectFilter,
+                label = { st -> filters.first { it.first == st }.second },
+                backdrop = localBackdrop,
+                accentColor = TraktRed
+            )
         }
 
         if (history.isEmpty()) {
@@ -164,7 +165,7 @@ private fun HistoryEventCard(
             ) {
                 event.previousStatus?.let { prev ->
                     Text(
-                        text = prev.label,
+                        text = LectureStatus.displayLabel(prev),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )
@@ -174,7 +175,7 @@ private fun HistoryEventCard(
                         color = TextMuted
                     )
                 }
-                StatusBadge(status = event.newStatus)
+                HistoryStatusBadge(rawStatus = event.newStatus)
             }
         }
     }

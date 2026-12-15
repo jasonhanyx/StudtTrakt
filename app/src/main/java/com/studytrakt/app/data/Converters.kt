@@ -7,6 +7,5 @@ class Converters {
     fun fromStatus(status: LectureStatus): String = status.name
 
     @TypeConverter
-    fun toStatus(value: String): LectureStatus =
-        LectureStatus.entries.firstOrNull { it.name == value } ?: LectureStatus.PLAN_TO_STUDY
+    fun toStatus(value: String): LectureStatus = LectureStatus.fromRaw(value)
 }

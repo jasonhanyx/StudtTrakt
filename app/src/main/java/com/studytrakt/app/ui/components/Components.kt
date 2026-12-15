@@ -17,25 +17,35 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,11 +68,13 @@ import com.studytrakt.app.data.LectureStatus
 import com.studytrakt.app.data.StudySessionEntity
 import com.studytrakt.app.ui.theme.BgCard
 import com.studytrakt.app.ui.theme.BgElevated
+import com.studytrakt.app.ui.theme.BgSurface
 import com.studytrakt.app.ui.theme.BorderSubtle
 import com.studytrakt.app.ui.theme.TextPrimary
 import com.studytrakt.app.ui.theme.TextSecondary
 import com.studytrakt.app.ui.theme.TraktRed
 import com.studytrakt.app.ui.theme.accentColor
+import com.studytrakt.app.ui.theme.statusAccentColorFromRaw
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -132,7 +144,31 @@ fun StatusBadge(
     status: LectureStatus,
     modifier: Modifier = Modifier
 ) {
-    val accent = status.accentColor()
+    RawStatusBadge(
+        label = status.label,
+        accent = status.accentColor(),
+        modifier = modifier
+    )
+}
+
+@Composable
+fun HistoryStatusBadge(
+    rawStatus: String,
+    modifier: Modifier = Modifier
+) {
+    RawStatusBadge(
+        label = LectureStatus.displayLabel(rawStatus),
+        accent = statusAccentColorFromRaw(rawStatus),
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun RawStatusBadge(
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
@@ -151,12 +187,59 @@ fun StatusBadge(
                     .background(accent)
             )
             Text(
-                text = status.label,
+                text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = accent,
                     fontWeight = FontWeight.SemiBold
                 )
             )
+        }
+    }
+}
+
+@Composable
+fun SelectionTopAppBar(
+    selectedCount: Int,
+    allSelected: Boolean,
+    onCancel: () -> Unit,
+    onSelectAll: () -> Unit,
+    onClear: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onMove: (() -> Unit)? = null,
+    onDelete: () -> Unit,
+    backdrop: com.kyant.backdrop.backdrops.LayerBackdrop? = null
+) {
+    GlassFloatingToolbar(
+        backdrop = backdrop,
+        title = "$selectedCount selected",
+        onBack = onCancel,
+        navigationIcon = Icons.Default.Close,
+        navigationDescription = "Cancel selection",
+        modifier = Modifier
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        TextButton(onClick = if (allSelected) onClear else onSelectAll) {
+            Text(
+                text = if (allSelected) "Clear" else "All",
+                color = TextPrimary,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+        if (selectedCount == 1 && onEdit != null) {
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, contentDescription = "Edit selected", tint = TextPrimary)
+            }
+        }
+        if (selectedCount > 0 && onMove != null) {
+            IconButton(onClick = onMove) {
+                Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = "Move selected", tint = TextPrimary)
+            }
+        }
+        if (selectedCount > 0) {
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete selected", tint = TraktRed)
+            }
         }
     }
 }

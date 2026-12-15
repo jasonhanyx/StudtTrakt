@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,20 +28,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.studytrakt.app.data.StudySessionEntity
 import com.studytrakt.app.data.SubjectWithLectures
 import com.studytrakt.app.ui.DayActivity
 import com.studytrakt.app.ui.StatisticsState
 import com.studytrakt.app.ui.components.ActiveStudySessionBanner
+import com.studytrakt.app.ui.components.GlassCard
 import com.studytrakt.app.ui.components.TraktProgressBar
 import com.studytrakt.app.ui.components.formatDurationSeconds
 import com.studytrakt.app.ui.theme.BgCard
 import com.studytrakt.app.ui.theme.BgElevated
 import com.studytrakt.app.ui.theme.BorderSubtle
-import com.studytrakt.app.ui.theme.StatusCompleted
-import com.studytrakt.app.ui.theme.StatusRewatch
-import com.studytrakt.app.ui.theme.StatusStudied
-import com.studytrakt.app.ui.theme.StatusWatched
+import com.studytrakt.app.ui.theme.StatusCanceled
+import com.studytrakt.app.ui.theme.StatusDone
+import com.studytrakt.app.ui.theme.StatusNotStarted
+import com.studytrakt.app.ui.theme.StatusUpTo
 import com.studytrakt.app.ui.theme.TextMuted
 import com.studytrakt.app.ui.theme.TextSecondary
 import com.studytrakt.app.ui.theme.TraktRed
@@ -51,9 +55,13 @@ fun StatisticsScreen(
     activeSession: StudySessionEntity?,
     onStopSession: () -> Unit
 ) {
+    val localBackdrop = rememberLayerBackdrop()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(localBackdrop)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -63,7 +71,7 @@ fun StatisticsScreen(
                     style = MaterialTheme.typography.headlineLarge
                 )
                 Text(
-                    text = "Accurate totals and recorded study sessions",
+                    text = "Reached progress, completed study, and recorded sessions",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -95,8 +103,8 @@ fun StatisticsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     StatMetricCard(
-                        label = "Episodes",
-                        value = state.totalLectures.toString(),
+                        label = "Applicable",
+                        value = state.totalApplicable.toString(),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -105,17 +113,43 @@ fun StatisticsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatMetricCard(
-                        label = "Completion",
-                        value = "${state.overallPercent}%",
-                        accent = StatusCompleted,
+                        label = "Completed",
+                        value = "${state.completionPercent}%",
+                        accent = StatusDone,
                         modifier = Modifier.weight(1f)
                     )
                     StatMetricCard(
-                        label = "Recorded Study Time",
-                        value = if (state.totalStudySeconds > 0) formatDurationSeconds(state.totalStudySeconds) else "0m",
-                        accent = TraktRed,
+                        label = "Reached (UP TO)",
+                        value = "${state.reachedPercent}%",
+                        accent = StatusUpTo,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                GlassCard(backdrop = localBackdrop) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Recorded Study Time",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary
+                            )
+                            Text(
+                                text = if (state.totalStudySeconds > 0) formatDurationSeconds(state.totalStudySeconds) else "0m",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = TraktRed,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = "${state.completionPercent}% Done",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = StatusDone
+                        )
+                    }
                 }
             }
         }
@@ -125,10 +159,10 @@ fun StatisticsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                StatusCountPill("Watched", state.watchedCount, StatusWatched, Modifier.weight(1f))
-                StatusCountPill("Studied", state.studiedCount, StatusStudied, Modifier.weight(1f))
-                StatusCountPill("Done", state.completedCount, StatusCompleted, Modifier.weight(1f))
-                StatusCountPill("Rewatch", state.rewatchCount, StatusRewatch, Modifier.weight(1f))
+                StatusCountPill("Reached", state.reachedCount, StatusUpTo, Modifier.weight(1f))
+                StatusCountPill("Done", state.completedCount, StatusDone, Modifier.weight(1f))
+                StatusCountPill("Remaining", state.remainingCount, StatusNotStarted, Modifier.weight(1f))
+                StatusCountPill("Canceled", state.canceledCount, StatusCanceled, Modifier.weight(1f))
             }
         }
 
@@ -314,6 +348,7 @@ private fun WeeklyActivityCard(
 @Composable
 private fun SubjectProgressRow(item: SubjectWithLectures) {
     val color = Color(item.subject.coverColorHex)
+    val m = item.metrics
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = BgCard,
@@ -338,16 +373,17 @@ private fun SubjectProgressRow(item: SubjectWithLectures) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "${item.completedLectures}/${item.totalLectures} (${item.completionPercent}%)",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "${m.completedCount}/${m.totalApplicable} done (${m.completionPercent}%) · Reached ${m.reachedCount}",
+                    style = MaterialTheme.typography.labelSmall,
                     color = color
                 )
             }
             TraktProgressBar(
-                progress = item.completionFraction,
+                progress = m.completionFraction,
                 color = color
             )
             item.orderedSeasons.forEach { seasonData ->
+                val sm = seasonData.metrics
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -363,7 +399,7 @@ private fun SubjectProgressRow(item: SubjectWithLectures) {
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "${seasonData.completedLectures}/${seasonData.totalLectures}",
+                        text = "${sm.completedCount}/${sm.totalApplicable} done · ${sm.remainingCount} rem",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )

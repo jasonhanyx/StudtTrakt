@@ -15,10 +15,15 @@ val TextPrimary = Color(0xFFF3F5F8)
 val TextSecondary = Color(0xFF9BA4B5)
 val TextMuted = Color(0xFF6B7486)
 
-val StatusPlan = Color(0xFF6B7486)
+val StatusNotStarted = Color(0xFF6B7486)
+val StatusUpTo = Color(0xFF7C4DFF)
+val StatusDone = Color(0xFF22C55E)
+val StatusCanceled = Color(0xFFEF4444)
+
+// Legacy aliases kept for chart/status consistency
 val StatusWatched = Color(0xFF3B82F6)
 val StatusStudied = Color(0xFFF59E0B)
-val StatusCompleted = Color(0xFF22C55E)
+val StatusCompleted = StatusDone
 val StatusRewatch = Color(0xFFA855F7)
 
 val SubjectPosterPalette = listOf(
@@ -33,9 +38,18 @@ val SubjectPosterPalette = listOf(
 )
 
 fun LectureStatus.accentColor(): Color = when (this) {
-    LectureStatus.PLAN_TO_STUDY -> StatusPlan
-    LectureStatus.WATCHED -> StatusWatched
-    LectureStatus.STUDIED -> StatusStudied
-    LectureStatus.COMPLETED -> StatusCompleted
-    LectureStatus.REWATCH -> StatusRewatch
+    LectureStatus.NOT_STARTED -> StatusNotStarted
+    LectureStatus.UP_TO -> StatusUpTo
+    LectureStatus.DONE -> StatusDone
+    LectureStatus.CANCELED -> StatusCanceled
+}
+
+fun statusAccentColorFromRaw(raw: String): Color = when (raw) {
+    "UP_TO" -> StatusUpTo
+    "DONE", "COMPLETED" -> StatusDone
+    "CANCELED" -> StatusCanceled
+    "WATCHED" -> StatusWatched
+    "STUDIED" -> StatusStudied
+    "REWATCH" -> StatusRewatch
+    else -> StatusNotStarted
 }

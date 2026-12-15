@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StudyHistoryEntity::class,
         StudySessionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -157,6 +157,17 @@ abstract class StudyTraktDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE lectures ADD COLUMN completedAt INTEGER")
+                db.execSQL("UPDATE lectures SET completedAt = updatedAt WHERE status = 'COMPLETED'")
+                db.execSQL("UPDATE lectures SET status = 'NOT_STARTED' WHERE status = 'PLAN_TO_STUDY'")
+                db.execSQL("UPDATE lectures SET status = 'DONE' WHERE status IN ('COMPLETED', 'WATCHED', 'STUDIED')")
+                db.execSQL("UPDATE lectures SET status = 'UP_TO' WHERE status = 'REWATCH'")
+                // study_history rows are preserved untouched with their original status strings
+            }
+        }
+
         fun getInstance(context: Context): StudyTraktDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -164,7 +175,7 @@ abstract class StudyTraktDatabase : RoomDatabase() {
                     StudyTraktDatabase::class.java,
                     "studytrakt.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

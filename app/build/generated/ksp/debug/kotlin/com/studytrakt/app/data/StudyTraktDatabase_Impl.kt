@@ -32,13 +32,13 @@ public class StudyTraktDatabase_Impl : StudyTraktDatabase() {
   }
 
   protected override fun createOpenDelegate(): RoomOpenDelegate {
-    val _openDelegate: RoomOpenDelegate = object : RoomOpenDelegate(3,
-        "0b336bbac5f9acca7d043f961f080ade", "8f4da0a6d165d49de015d74ed45cd7dd") {
+    val _openDelegate: RoomOpenDelegate = object : RoomOpenDelegate(4,
+        "ba1c4f0f512fa60b1ee98bc426eec916", "7581bed5406a57e49463a1ec84d00054") {
       public override fun createAllTables(connection: SQLiteConnection) {
         connection.execSQL("CREATE TABLE IF NOT EXISTS `subjects` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `description` TEXT NOT NULL, `teacherName` TEXT NOT NULL, `semester` TEXT NOT NULL, `coverColorHex` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `posterUri` TEXT, `backdropUri` TEXT, `assistantName` TEXT NOT NULL, `department` TEXT NOT NULL, `rating` REAL, `notes` TEXT NOT NULL)")
         connection.execSQL("CREATE TABLE IF NOT EXISTS `seasons` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subjectId` INTEGER NOT NULL, `number` INTEGER NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `posterUri` TEXT, `startDate` INTEGER, `completedDate` INTEGER, `sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `rating` REAL, `review` TEXT NOT NULL, `notes` TEXT NOT NULL, FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_seasons_subjectId` ON `seasons` (`subjectId`)")
-        connection.execSQL("CREATE TABLE IF NOT EXISTS `lectures` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subjectId` INTEGER NOT NULL, `seasonId` INTEGER NOT NULL, `number` INTEGER NOT NULL, `title` TEXT NOT NULL, `durationMinutes` INTEGER, `status` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `thumbnailUri` TEXT, `overview` TEXT NOT NULL, `instructorName` TEXT NOT NULL, `assistantName` TEXT NOT NULL, `lectureDate` INTEGER, `rating` REAL, `notes` TEXT NOT NULL, `attachmentNote` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`seasonId`) REFERENCES `seasons`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        connection.execSQL("CREATE TABLE IF NOT EXISTS `lectures` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subjectId` INTEGER NOT NULL, `seasonId` INTEGER NOT NULL, `number` INTEGER NOT NULL, `title` TEXT NOT NULL, `durationMinutes` INTEGER, `status` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `completedAt` INTEGER, `thumbnailUri` TEXT, `overview` TEXT NOT NULL, `instructorName` TEXT NOT NULL, `assistantName` TEXT NOT NULL, `lectureDate` INTEGER, `rating` REAL, `notes` TEXT NOT NULL, `attachmentNote` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`seasonId`) REFERENCES `seasons`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lectures_subjectId` ON `lectures` (`subjectId`)")
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lectures_seasonId` ON `lectures` (`seasonId`)")
         connection.execSQL("CREATE TABLE IF NOT EXISTS `source_links` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `subjectId` INTEGER, `seasonId` INTEGER, `lectureId` INTEGER, `title` TEXT NOT NULL, `url` TEXT NOT NULL, `kind` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`subjectId`) REFERENCES `subjects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`lectureId`) REFERENCES `lectures`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
@@ -52,7 +52,7 @@ public class StudyTraktDatabase_Impl : StudyTraktDatabase() {
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_study_sessions_subjectId` ON `study_sessions` (`subjectId`)")
         connection.execSQL("CREATE INDEX IF NOT EXISTS `index_study_sessions_lectureId` ON `study_sessions` (`lectureId`)")
         connection.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
-        connection.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0b336bbac5f9acca7d043f961f080ade')")
+        connection.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ba1c4f0f512fa60b1ee98bc426eec916')")
       }
 
       public override fun dropAllTables(connection: SQLiteConnection) {
@@ -188,6 +188,8 @@ public class StudyTraktDatabase_Impl : StudyTraktDatabase() {
             TableInfo.CREATED_FROM_ENTITY))
         _columnsLectures.put("updatedAt", TableInfo.Column("updatedAt", "INTEGER", true, 0, null,
             TableInfo.CREATED_FROM_ENTITY))
+        _columnsLectures.put("completedAt", TableInfo.Column("completedAt", "INTEGER", false, 0,
+            null, TableInfo.CREATED_FROM_ENTITY))
         _columnsLectures.put("thumbnailUri", TableInfo.Column("thumbnailUri", "TEXT", false, 0,
             null, TableInfo.CREATED_FROM_ENTITY))
         _columnsLectures.put("overview", TableInfo.Column("overview", "TEXT", true, 0, null,

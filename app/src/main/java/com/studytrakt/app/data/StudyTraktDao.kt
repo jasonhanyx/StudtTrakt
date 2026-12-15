@@ -10,16 +10,58 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class ProgressMetrics(
+    val totalAll: Int = 0,
+    val totalApplicable: Int = 0,
+    val reachedCount: Int = 0,
+    val completedCount: Int = 0,
+    val remainingCount: Int = 0,
+    val canceledCount: Int = 0,
+    val completionPercent: Int = 0,
+    val reachedPercent: Int = 0,
+    val completionFraction: Float = 0f,
+    val reachedFraction: Float = 0f,
+    val hasUpToMarker: Boolean = false
+)
+
+fun computeProgressMetrics(orderedLectures: List<LectureEntity>): ProgressMetrics {
+    val totalAll = orderedLectures.size
+    val canceledCount = orderedLectures.count { it.status == LectureStatus.CANCELED }
+    val totalApplicable = totalAll - canceledCount
+    val completedCount = orderedLectures.count { it.status == LectureStatus.DONE }
+    val upToIndex = orderedLectures.indexOfFirst { it.status == LectureStatus.UP_TO }
+    val reachedCount = if (upToIndex >= 0) {
+        orderedLectures.take(upToIndex + 1).count { it.status != LectureStatus.CANCELED }
+    } else {
+        0
+    }
+    val remainingCount = (totalApplicable - reachedCount).coerceAtLeast(0)
+    val completionFraction = if (totalApplicable == 0) 0f else completedCount.toFloat() / totalApplicable.toFloat()
+    val reachedFraction = if (totalApplicable == 0) 0f else reachedCount.toFloat() / totalApplicable.toFloat()
+    return ProgressMetrics(
+        totalAll = totalAll,
+        totalApplicable = totalApplicable,
+        reachedCount = reachedCount,
+        completedCount = completedCount,
+        remainingCount = remainingCount,
+        canceledCount = canceledCount,
+        completionPercent = (completionFraction * 100).toInt(),
+        reachedPercent = (reachedFraction * 100).toInt(),
+        completionFraction = completionFraction,
+        reachedFraction = reachedFraction,
+        hasUpToMarker = upToIndex >= 0
+    )
+}
+
 data class SeasonWithLectures(
     val season: SeasonEntity,
     val lectures: List<LectureEntity>
 ) {
-    val totalLectures: Int get() = lectures.size
-    val completedLectures: Int get() = lectures.count { it.status == LectureStatus.COMPLETED }
-    val completionFraction: Float
-        get() = if (totalLectures == 0) 0f else completedLectures.toFloat() / totalLectures.toFloat()
-    val completionPercent: Int
-        get() = (completionFraction * 100).toInt()
+    val metrics: ProgressMetrics get() = computeProgressMetrics(lectures)
+    val totalLectures: Int get() = metrics.totalApplicable
+    val completedLectures: Int get() = metrics.completedCount
+    val completionFraction: Float get() = metrics.completionFraction
+    val completionPercent: Int get() = metrics.completionPercent
 }
 
 data class SubjectWithLectures(
@@ -40,13 +82,6 @@ data class SubjectWithLectures(
     )
     val links: List<SourceLinkEntity> = emptyList()
 ) {
-    val totalLectures: Int get() = lectures.size
-    val completedLectures: Int get() = lectures.count { it.status == LectureStatus.COMPLETED }
-    val completionFraction: Float
-        get() = if (totalLectures == 0) 0f else completedLectures.toFloat() / totalLectures.toFloat()
-    val completionPercent: Int
-        get() = (completionFraction * 100).toInt()
-
     val orderedSeasons: List<SeasonWithLectures>
         get() {
             val sortedSeasons = seasons.sortedWith(compareBy<SeasonEntity> { it.sortOrder }.thenBy { it.number })
@@ -57,6 +92,15 @@ data class SubjectWithLectures(
                 SeasonWithLectures(season = season, lectures = eps)
             }
         }
+
+    val orderedSyllabusLectures: List<LectureEntity>
+        get() = orderedSeasons.flatMap { it.lectures }
+
+    val metrics: ProgressMetrics get() = computeProgressMetrics(orderedSyllabusLectures)
+    val totalLectures: Int get() = metrics.totalApplicable
+    val completedLectures: Int get() = metrics.completedCount
+    val completionFraction: Float get() = metrics.completionFraction
+    val completionPercent: Int get() = metrics.completionPercent
 }
 
 data class EpisodeDetailsData(
@@ -85,6 +129,9 @@ interface StudyTraktDao {
 
     @Query("SELECT * FROM seasons WHERE subjectId = :subjectId ORDER BY sortOrder ASC, number ASC")
     fun observeSeasonsForSubject(subjectId: Long): Flow<List<SeasonEntity>>
+
+    @Query("SELECT * FROM seasons WHERE subjectId = :subjectId ORDER BY sortOrder ASC, number ASC")
+    suspend fun getSeasonsForSubjectList(subjectId: Long): List<SeasonEntity>
 
     @Query("SELECT * FROM seasons WHERE id = :seasonId")
     suspend fun getSeasonById(seasonId: Long): SeasonEntity?
@@ -140,6 +187,9 @@ interface StudyTraktDao {
     @Delete
     suspend fun deleteSubject(subject: SubjectEntity)
 
+    @Query("DELETE FROM subjects WHERE id IN (:ids)")
+    suspend fun deleteSubjectsByIds(ids: List<Long>)
+
     @Insert
     suspend fun insertSeason(season: SeasonEntity): Long
 
@@ -151,6 +201,15 @@ interface StudyTraktDao {
 
     @Delete
     suspend fun deleteSeason(season: SeasonEntity)
+
+    @Query("DELETE FROM seasons WHERE id IN (:ids)")
+    suspend fun deleteSeasonsByIds(ids: List<Long>)
+
+    @Query("UPDATE seasons SET subjectId = :targetSubjectId WHERE id IN (:seasonIds)")
+    suspend fun moveSeasonsToSubject(seasonIds: List<Long>, targetSubjectId: Long)
+
+    @Query("UPDATE lectures SET subjectId = :targetSubjectId WHERE seasonId IN (:seasonIds)")
+    suspend fun updateLecturesSubjectForSeasons(seasonIds: List<Long>, targetSubjectId: Long)
 
     @Insert
     suspend fun insertLecture(lecture: LectureEntity): Long
@@ -164,6 +223,12 @@ interface StudyTraktDao {
     @Delete
     suspend fun deleteLecture(lecture: LectureEntity)
 
+    @Query("DELETE FROM lectures WHERE id IN (:ids)")
+    suspend fun deleteLecturesByIds(ids: List<Long>)
+
+    @Query("UPDATE lectures SET subjectId = :targetSubjectId, seasonId = :targetSeasonId WHERE id IN (:lectureIds)")
+    suspend fun moveLecturesToSeason(lectureIds: List<Long>, targetSubjectId: Long, targetSeasonId: Long)
+
     @Insert
     suspend fun insertSourceLink(link: SourceLinkEntity): Long
 
@@ -172,6 +237,12 @@ interface StudyTraktDao {
 
     @Delete
     suspend fun deleteSourceLink(link: SourceLinkEntity)
+
+    @Query("DELETE FROM source_links WHERE id IN (:ids)")
+    suspend fun deleteSourceLinksByIds(ids: List<Long>)
+
+    @Query("UPDATE source_links SET subjectId = :targetSubjectId, seasonId = :targetSeasonId, lectureId = :targetLectureId WHERE id IN (:linkIds)")
+    suspend fun moveSourceLinks(linkIds: List<Long>, targetSubjectId: Long?, targetSeasonId: Long?, targetLectureId: Long?)
 
     @Insert
     suspend fun insertHistory(event: StudyHistoryEntity): Long
@@ -201,12 +272,58 @@ interface StudyTraktDao {
         now: Long = System.currentTimeMillis()
     ) {
         val lecture = getLectureById(lectureId) ?: return
-        // Avoid duplicate events for no-op status transitions, except REWATCH which always logs a rewatch event
-        if (lecture.status == newStatus && newStatus != LectureStatus.REWATCH) return
+        if (lecture.status == newStatus) return
         val subject = getSubjectById(lecture.subjectId) ?: return
         val season = getSeasonById(lecture.seasonId)
+
+        // Enforce single active UP_TO marker per subject without overwriting existing DONE or CANCELED items
+        if (newStatus == LectureStatus.UP_TO) {
+            val allSeasons = getSeasonsForSubjectList(subject.id)
+            val seasonOrderMap = allSeasons.withIndex().associate { it.value.id to it.index }
+            val allSubjectLectures = getLecturesForSubjectList(subject.id)
+                .sortedWith(
+                    compareBy<LectureEntity> { seasonOrderMap[it.seasonId] ?: Int.MAX_VALUE }
+                        .thenBy { it.sortOrder }
+                        .thenBy { it.number }
+                )
+            val targetIdx = allSubjectLectures.indexOfFirst { it.id == lectureId }
+            allSubjectLectures.forEachIndexed { idx, existing ->
+                if (existing.id != lectureId && existing.status == LectureStatus.UP_TO) {
+                    val replacement = if (idx < targetIdx) LectureStatus.DONE else LectureStatus.NOT_STARTED
+                    updateLecture(
+                        existing.copy(
+                            status = replacement,
+                            updatedAt = now,
+                            completedAt = if (replacement == LectureStatus.DONE) existing.completedAt ?: now else null
+                        )
+                    )
+                    val oldSeason = getSeasonById(existing.seasonId)
+                    insertHistory(
+                        StudyHistoryEntity(
+                            subjectId = subject.id,
+                            lectureId = existing.id,
+                            subjectName = subject.name,
+                            lectureTitle = existing.title,
+                            lectureNumber = existing.number,
+                            previousStatus = LectureStatus.UP_TO.name,
+                            newStatus = replacement.name,
+                            timestamp = now,
+                            seasonId = oldSeason?.id,
+                            seasonNumber = oldSeason?.number,
+                            seasonTitle = oldSeason?.title ?: ""
+                        )
+                    )
+                }
+            }
+        }
+
         val previous = lecture.status
-        updateLecture(lecture.copy(status = newStatus, updatedAt = now))
+        val newCompletedAt = when (newStatus) {
+            LectureStatus.DONE -> lecture.completedAt ?: now
+            LectureStatus.NOT_STARTED, LectureStatus.CANCELED -> null
+            LectureStatus.UP_TO -> lecture.completedAt
+        }
+        updateLecture(lecture.copy(status = newStatus, updatedAt = now, completedAt = newCompletedAt))
         insertHistory(
             StudyHistoryEntity(
                 subjectId = subject.id,
@@ -214,8 +331,8 @@ interface StudyTraktDao {
                 subjectName = subject.name,
                 lectureTitle = lecture.title,
                 lectureNumber = lecture.number,
-                previousStatus = previous,
-                newStatus = newStatus,
+                previousStatus = previous.name,
+                newStatus = newStatus.name,
                 timestamp = now,
                 seasonId = season?.id,
                 seasonNumber = season?.number,

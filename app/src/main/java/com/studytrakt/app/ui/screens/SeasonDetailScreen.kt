@@ -1,8 +1,10 @@
 package com.studytrakt.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,10 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
@@ -41,7 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,13 +65,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.studytrakt.app.data.LectureEntity
 import com.studytrakt.app.data.LectureStatus
 import com.studytrakt.app.data.SeasonEntity
@@ -76,8 +83,12 @@ import com.studytrakt.app.data.SeasonWithLectures
 import com.studytrakt.app.data.SourceLinkEntity
 import com.studytrakt.app.data.SubjectWithLectures
 import com.studytrakt.app.ui.components.ConfirmDeleteDialog
+import com.studytrakt.app.ui.components.GlassFloatingToolbar
+import com.studytrakt.app.ui.components.GlassSegmentedControl
 import com.studytrakt.app.ui.components.LectureEditorDialog
+import com.studytrakt.app.ui.components.MoveTargetDialog
 import com.studytrakt.app.ui.components.SeasonEditorDialog
+import com.studytrakt.app.ui.components.SelectionTopAppBar
 import com.studytrakt.app.ui.components.SourceLinkEditorDialog
 import com.studytrakt.app.ui.components.StatusBadge
 import com.studytrakt.app.ui.components.StatusPickerBottomSheet
@@ -87,10 +98,11 @@ import com.studytrakt.app.ui.components.formatMinutes
 import com.studytrakt.app.ui.components.openExternalUrl
 import com.studytrakt.app.ui.components.sourceKindIcon
 import com.studytrakt.app.ui.theme.BgCard
-import com.studytrakt.app.ui.theme.BgElevated
 import com.studytrakt.app.ui.theme.BgPrimary
+import com.studytrakt.app.ui.theme.BgSurface
 import com.studytrakt.app.ui.theme.BorderSubtle
-import com.studytrakt.app.ui.theme.StatusCompleted
+import com.studytrakt.app.ui.theme.StatusDone
+import com.studytrakt.app.ui.theme.StatusUpTo
 import com.studytrakt.app.ui.theme.TextMuted
 import com.studytrakt.app.ui.theme.TextPrimary
 import com.studytrakt.app.ui.theme.TextSecondary
@@ -105,6 +117,7 @@ private enum class SeasonTab(val label: String, val icon: ImageVector) {
 
 private val SeasonPurpleAccent = Color(0xFF7C4DFF)
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SeasonDetailScreen(
     subjectWithLectures: SubjectWithLectures?,
@@ -129,11 +142,12 @@ fun SeasonDetailScreen(
         thumbnailUri: String?,
         attachmentNote: String
     ) -> Unit,
-    onDeleteLecture: (LectureEntity) -> Unit,
+    onDeleteLectures: (List<Long>) -> Unit,
+    onMoveLecturesToSeason: (List<Long>, Long, Long) -> Unit,
     onChangeLectureStatus: (Long, LectureStatus) -> Unit,
-    onMoveLecture: (List<LectureEntity>, Int, Int) -> Unit,
     onSaveSeasonLink: (id: Long, seasonId: Long, title: String, url: String, kind: String) -> Unit,
-    onDeleteSourceLink: (SourceLinkEntity) -> Unit
+    onDeleteSourceLinks: (List<Long>) -> Unit,
+    onMoveSourceLinksToSubject: (List<Long>) -> Unit
 ) {
     if (subjectWithLectures == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -159,6 +173,7 @@ fun SeasonDetailScreen(
 
     val currentSeasonData = seasonsWithLectures.firstOrNull { it.season.id == selectedSeasonId }
         ?: seasonsWithLectures.firstOrNull()
+    val episodes = currentSeasonData?.lectures ?: emptyList()
 
     var activeTab by remember { mutableStateOf(SeasonTab.EPISODES) }
     var topMenuExpanded by remember { mutableStateOf(false) }
@@ -169,98 +184,28 @@ fun SeasonDetailScreen(
     var showAddLecture by remember { mutableStateOf(false) }
     var suggestedLectureNumber by remember { mutableIntStateOf(1) }
     var editingLecture by remember { mutableStateOf<LectureEntity?>(null) }
-    var deletingLecture by remember { mutableStateOf<LectureEntity?>(null) }
     var statusPickerLecture by remember { mutableStateOf<LectureEntity?>(null) }
 
     var showAddLink by remember { mutableStateOf(false) }
     var editingLink by remember { mutableStateOf<SourceLinkEntity?>(null) }
 
-    Scaffold(
-        containerColor = BgPrimary,
-        floatingActionButton = {
-            if (currentSeasonData != null && activeTab == SeasonTab.EPISODES) {
-                FloatingActionButton(
-                    onClick = {
-                        scope.launch {
-                            suggestedLectureNumber = getNextLectureNumber(currentSeasonData.season.id)
-                            showAddLecture = true
-                        }
-                    },
-                    containerColor = SeasonPurpleAccent,
-                    contentColor = Color.White
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Episode")
-                }
-            }
-        }
-    ) { padding ->
+    // Long-press multi-selection states
+    var selectedEpisodeIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedLinkIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showDeleteSelectedEpisodes by remember { mutableStateOf(false) }
+    var showMoveSelectedEpisodes by remember { mutableStateOf(false) }
+    var showDeleteSelectedLinks by remember { mutableStateOf(false) }
+
+    val localBackdrop = rememberLayerBackdrop()
+
+    Box(modifier = Modifier.fillMaxSize().background(BgPrimary)) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(bottom = 96.dp),
+                .layerBackdrop(localBackdrop),
+            contentPadding = PaddingValues(top = 84.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Top Bar (Back + Season Title + Subject Subtitle + Menu)
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                        }
-                        Column {
-                            Text(
-                                text = currentSeasonData?.season?.let { "Season ${it.number} · ${it.title}" } ?: "Seasons",
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = subject.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    if (currentSeasonData != null) {
-                        Box {
-                            IconButton(onClick = { topMenuExpanded = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = TextPrimary)
-                            }
-                            DropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Add Episode") },
-                                    onClick = {
-                                        topMenuExpanded = false
-                                        scope.launch {
-                                            suggestedLectureNumber = getNextLectureNumber(currentSeasonData.season.id)
-                                            showAddLecture = true
-                                        }
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Edit Season") },
-                                    onClick = { topMenuExpanded = false; editingSeason = currentSeasonData.season }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Delete Season", color = TraktRed) },
-                                    onClick = { topMenuExpanded = false; deletingSeason = currentSeasonData.season }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             // Horizontal Season Poster Carousel
             item {
                 LazyRow(
@@ -269,11 +214,13 @@ fun SeasonDetailScreen(
                 ) {
                     items(seasonsWithLectures, key = { it.season.id }) { swl ->
                         val isSelected = swl.season.id == currentSeasonData?.season?.id
-                        val isAllDone = swl.totalLectures > 0 && swl.completedLectures == swl.totalLectures
+                        val sm = swl.metrics
+                        val isAllDone = sm.totalApplicable > 0 && sm.completedCount == sm.totalApplicable
                         Column(
                             modifier = Modifier
                                 .width(106.dp)
                                 .clickable {
+                                    selectedEpisodeIds = emptySet()
                                     selectedSeasonId = swl.season.id
                                     onSeasonSelected(swl.season.id)
                                 },
@@ -303,7 +250,7 @@ fun SeasonDetailScreen(
                                     Surface(shape = CircleShape, color = Color.White) {
                                         Icon(
                                             imageVector = Icons.Default.Check,
-                                            contentDescription = "Completed",
+                                            contentDescription = "Done",
                                             tint = Color(0xFF151722),
                                             modifier = Modifier
                                                 .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -320,7 +267,7 @@ fun SeasonDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${swl.totalLectures} eps.",
+                                text = "${sm.totalApplicable} eps.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextMuted
                             )
@@ -329,56 +276,28 @@ fun SeasonDetailScreen(
                 }
             }
 
-            // 3 Pill Tabs: Episodes | Info | Reviews
+            // 3 Liquid Glass Segmented Tabs: Episodes | Info | Reviews
             item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SeasonTab.entries.forEach { tab ->
-                        val selected = activeTab == tab
-                        Surface(
-                            onClick = { activeTab = tab },
-                            shape = RoundedCornerShape(24.dp),
-                            color = if (selected) SeasonPurpleAccent else BgCard,
-                            border = BorderStroke(1.dp, if (selected) SeasonPurpleAccent else BorderSubtle),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = null,
-                                    tint = if (selected) Color.White else TextPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else TextPrimary
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
+                GlassSegmentedControl(
+                    items = SeasonTab.entries,
+                    selectedItem = activeTab,
+                    onSelect = { activeTab = it },
+                    label = { it.label },
+                    backdrop = localBackdrop,
+                    accentColor = SeasonPurpleAccent,
+                    icon = { it.icon },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
 
             if (currentSeasonData != null) {
                 when (activeTab) {
                     SeasonTab.EPISODES -> {
-                        val episodes = currentSeasonData.lectures
-                        val remaining = episodes.filter { it.status != LectureStatus.COMPLETED }
-                        val remainingMinutes = remaining.sumOf { it.durationMinutes ?: 0 }
+                        val sm = currentSeasonData.metrics
+                        val remainingMinutes = episodes
+                            .filter { it.status != LectureStatus.CANCELED && it.status != LectureStatus.DONE }
+                            .sumOf { it.durationMinutes ?: 0 }
 
-                        // Season Progress Header
                         item {
                             Column(
                                 modifier = Modifier
@@ -396,28 +315,25 @@ fun SeasonDetailScreen(
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     Text(
-                                        text = "${currentSeasonData.completionPercent}%",
+                                        text = "${sm.completionPercent}% done",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TextSecondary
                                     )
                                 }
-                                TraktProgressBar(
-                                    progress = currentSeasonData.completionFraction,
-                                    color = SeasonPurpleAccent
-                                )
+                                TraktProgressBar(progress = sm.completionFraction, color = SeasonPurpleAccent)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${currentSeasonData.completedLectures} episodes",
+                                        text = "${sm.completedCount} done · Reached ${sm.reachedCount}/${sm.totalApplicable}",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = TextPrimary
+                                        color = StatusUpTo
                                     )
                                     val remDur = if (remainingMinutes > 0) " · ${formatMinutes(remainingMinutes)}" else ""
                                     Text(
-                                        text = "${remaining.size} left$remDur",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = "${sm.remainingCount} left$remDur" + if (sm.canceledCount > 0) " · ${sm.canceledCount} canceled" else "",
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = TextSecondary
                                     )
                                 }
@@ -455,27 +371,33 @@ fun SeasonDetailScreen(
                                 }
                             }
                         } else {
-                            itemsIndexed(episodes, key = { _, item -> item.id }) { index, lecture ->
+                            itemsIndexed(episodes, key = { _, item -> item.id }) { _, lecture ->
+                                val isSelected = lecture.id in selectedEpisodeIds
                                 TraktSeasonEpisodeRow(
                                     seasonNumber = currentSeasonData.season.number,
                                     lecture = lecture,
                                     fallbackColor = posterColor,
-                                    canMoveUp = index > 0,
-                                    canMoveDown = index < episodes.lastIndex,
-                                    onOpenDetails = { onOpenEpisode(lecture.id) },
-                                    onOpenStatusPicker = { statusPickerLecture = lecture },
-                                    onToggleComplete = {
-                                        val next = if (lecture.status == LectureStatus.COMPLETED) {
-                                            LectureStatus.REWATCH
+                                    selected = isSelected,
+                                    onClick = {
+                                        if (selectedEpisodeIds.isNotEmpty()) {
+                                            selectedEpisodeIds = if (isSelected) selectedEpisodeIds - lecture.id else selectedEpisodeIds + lecture.id
                                         } else {
-                                            LectureStatus.COMPLETED
+                                            onOpenEpisode(lecture.id)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        selectedLinkIds = emptySet()
+                                        selectedEpisodeIds = selectedEpisodeIds + lecture.id
+                                    },
+                                    onOpenStatusPicker = { statusPickerLecture = lecture },
+                                    onToggleDone = {
+                                        val next = if (lecture.status == LectureStatus.DONE) {
+                                            LectureStatus.NOT_STARTED
+                                        } else {
+                                            LectureStatus.DONE
                                         }
                                         onChangeLectureStatus(lecture.id, next)
                                     },
-                                    onEdit = { editingLecture = lecture },
-                                    onDelete = { deletingLecture = lecture },
-                                    onMoveUp = { onMoveLecture(episodes, index, index - 1) },
-                                    onMoveDown = { onMoveLecture(episodes, index, index + 1) },
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
@@ -490,10 +412,19 @@ fun SeasonDetailScreen(
                                 instructor = subject.teacherName,
                                 assistant = subject.assistantName,
                                 links = seasonLinks,
+                                selectedLinkIds = selectedLinkIds,
                                 onAddLink = { showAddLink = true },
-                                onOpenLink = { url -> openExternalUrl(context, url) },
-                                onEditLink = { editingLink = it },
-                                onDeleteLink = onDeleteSourceLink
+                                onClickLink = { link ->
+                                    if (selectedLinkIds.isNotEmpty()) {
+                                        selectedLinkIds = if (link.id in selectedLinkIds) selectedLinkIds - link.id else selectedLinkIds + link.id
+                                    } else {
+                                        openExternalUrl(context, link.url)
+                                    }
+                                },
+                                onLongClickLink = { link ->
+                                    selectedEpisodeIds = emptySet()
+                                    selectedLinkIds = selectedLinkIds + link.id
+                                }
                             )
                         }
                     }
@@ -506,6 +437,90 @@ fun SeasonDetailScreen(
                                     onUpdateSeasonReview(currentSeasonData.season.id, rating, review, notes)
                                 }
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fixed Liquid Glass Floating Top Bar
+        when {
+            selectedEpisodeIds.isNotEmpty() -> {
+                SelectionTopAppBar(
+                    selectedCount = selectedEpisodeIds.size,
+                    allSelected = selectedEpisodeIds.size == episodes.size && episodes.isNotEmpty(),
+                    onCancel = { selectedEpisodeIds = emptySet() },
+                    onSelectAll = { selectedEpisodeIds = episodes.map { it.id }.toSet() },
+                    onClear = { selectedEpisodeIds = emptySet() },
+                    onEdit = {
+                        val id = selectedEpisodeIds.firstOrNull()
+                        editingLecture = episodes.firstOrNull { it.id == id }
+                        selectedEpisodeIds = emptySet()
+                    },
+                    onMove = if (seasonsWithLectures.size > 1) {
+                        { showMoveSelectedEpisodes = true }
+                    } else null,
+                    onDelete = { showDeleteSelectedEpisodes = true },
+                    backdrop = localBackdrop
+                )
+            }
+            selectedLinkIds.isNotEmpty() -> {
+                SelectionTopAppBar(
+                    selectedCount = selectedLinkIds.size,
+                    allSelected = selectedLinkIds.size == seasonLinks.size && seasonLinks.isNotEmpty(),
+                    onCancel = { selectedLinkIds = emptySet() },
+                    onSelectAll = { selectedLinkIds = seasonLinks.map { it.id }.toSet() },
+                    onClear = { selectedLinkIds = emptySet() },
+                    onEdit = {
+                        val id = selectedLinkIds.firstOrNull()
+                        editingLink = seasonLinks.firstOrNull { it.id == id }
+                        selectedLinkIds = emptySet()
+                    },
+                    onMove = {
+                        onMoveSourceLinksToSubject(selectedLinkIds.toList())
+                        selectedLinkIds = emptySet()
+                    },
+                    onDelete = { showDeleteSelectedLinks = true },
+                    backdrop = localBackdrop
+                )
+            }
+            else -> {
+                GlassFloatingToolbar(
+                    backdrop = localBackdrop,
+                    title = currentSeasonData?.season?.let { "Season ${it.number} · ${it.title}" } ?: "Seasons",
+                    subtitle = subject.name,
+                    onBack = onBack,
+                    navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    if (currentSeasonData != null) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    suggestedLectureNumber = getNextLectureNumber(currentSeasonData.season.id)
+                                    showAddLecture = true
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Add Episode", tint = TextPrimary)
+                        }
+                        Box {
+                            IconButton(onClick = { topMenuExpanded = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = TextPrimary)
+                            }
+                            DropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Edit Season") },
+                                    onClick = { topMenuExpanded = false; editingSeason = currentSeasonData.season }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Delete Season", color = TraktRed) },
+                                    onClick = { topMenuExpanded = false; deletingSeason = currentSeasonData.season }
+                                )
+                            }
                         }
                     }
                 }
@@ -558,14 +573,31 @@ fun SeasonDetailScreen(
         )
     }
 
-    deletingLecture?.let { lec ->
+    if (showDeleteSelectedEpisodes) {
         ConfirmDeleteDialog(
-            title = "Delete Episode",
-            message = "Delete \"E${lec.number.toString().padStart(2, '0')} · ${lec.title}\"?",
-            onDismiss = { deletingLecture = null },
+            title = "Delete ${selectedEpisodeIds.size} Episode(s)",
+            message = "Delete selected episodes and their activity history?",
+            onDismiss = { showDeleteSelectedEpisodes = false },
             onConfirm = {
-                onDeleteLecture(lec)
-                deletingLecture = null
+                onDeleteLectures(selectedEpisodeIds.toList())
+                selectedEpisodeIds = emptySet()
+                showDeleteSelectedEpisodes = false
+            }
+        )
+    }
+
+    if (showMoveSelectedEpisodes && currentSeasonData != null) {
+        val targetSeasons = seasonsWithLectures
+            .filter { it.season.id != currentSeasonData.season.id }
+            .map { it.season.id to "S${it.season.number} · ${it.season.title}" }
+        MoveTargetDialog(
+            title = "Move ${selectedEpisodeIds.size} Episode(s) to Season",
+            targets = targetSeasons,
+            onDismiss = { showMoveSelectedEpisodes = false },
+            onSelectTarget = { targetSeasonId ->
+                onMoveLecturesToSeason(selectedEpisodeIds.toList(), subject.id, targetSeasonId)
+                selectedEpisodeIds = emptySet()
+                showMoveSelectedEpisodes = false
             }
         )
     }
@@ -600,33 +632,53 @@ fun SeasonDetailScreen(
             )
         }
     }
+
+    if (showDeleteSelectedLinks) {
+        ConfirmDeleteDialog(
+            title = "Delete ${selectedLinkIds.size} Source(s)",
+            message = "Remove selected chapter links?",
+            onDismiss = { showDeleteSelectedLinks = false },
+            onConfirm = {
+                onDeleteSourceLinks(selectedLinkIds.toList())
+                selectedLinkIds = emptySet()
+                showDeleteSelectedLinks = false
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TraktSeasonEpisodeRow(
     seasonNumber: Int,
     lecture: LectureEntity,
     fallbackColor: Color,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onOpenDetails: () -> Unit,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onOpenStatusPicker: () -> Unit,
-    onToggleComplete: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    onToggleDone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    val isCompleted = lecture.status == LectureStatus.COMPLETED
+    val isDone = lecture.status == LectureStatus.DONE
+    val isCanceled = lecture.status == LectureStatus.CANCELED
+    val isUpTo = lecture.status == LectureStatus.UP_TO
 
     Surface(
-        onClick = onOpenDetails,
         shape = RoundedCornerShape(14.dp),
-        color = BgCard,
-        border = BorderStroke(1.dp, BorderSubtle),
-        modifier = modifier.fillMaxWidth()
+        color = if (selected) TraktRed.copy(alpha = 0.14f) else BgCard,
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = when {
+                selected -> TraktRed
+                isUpTo -> StatusUpTo
+                else -> BorderSubtle
+            }
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (isCanceled) 0.55f else 1f)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(
             modifier = Modifier
@@ -634,7 +686,6 @@ private fun TraktSeasonEpisodeRow(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left 16:9 Thumbnail with overlapping check pill when completed
             Box(contentAlignment = Alignment.BottomCenter) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -642,20 +693,35 @@ private fun TraktSeasonEpisodeRow(
                         .padding(bottom = 6.dp)
                         .size(width = 128.dp, height = 78.dp)
                 ) {
-                    TraktAsyncImage(
-                        imageUri = lecture.thumbnailUri,
-                        fallbackColor = fallbackColor,
-                        contentDescription = lecture.title,
-                        targetWidthPx = 380,
-                        targetHeightPx = 230,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    Box {
+                        TraktAsyncImage(
+                            imageUri = lecture.thumbnailUri,
+                            fallbackColor = fallbackColor,
+                            contentDescription = lecture.title,
+                            targetWidthPx = 380,
+                            targetHeightPx = 230,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = TraktRed,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(4.dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                            )
+                        }
+                    }
                 }
-                if (isCompleted) {
+                if (isDone) {
                     Surface(shape = CircleShape, color = Color.White, shadowElevation = 4.dp) {
                         Icon(
                             imageVector = Icons.Default.Check,
-                            contentDescription = "Completed",
+                            contentDescription = "Done",
                             tint = Color(0xFF151722),
                             modifier = Modifier
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
@@ -667,14 +733,15 @@ private fun TraktSeasonEpisodeRow(
 
             Spacer(Modifier.width(12.dp))
 
-            // Middle: Title, S1 · E1, Status badge + Duration
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
                     text = lecture.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        textDecoration = if (isCanceled) TextDecoration.LineThrough else TextDecoration.None
+                    ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -700,60 +767,19 @@ private fun TraktSeasonEpisodeRow(
                 }
             }
 
-            // Right: More menu on top + quick checkmark below
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary, modifier = Modifier.size(18.dp))
-                    }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Change Status") },
-                            onClick = { menuExpanded = false; onOpenStatusPicker() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Edit Episode") },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                            onClick = { menuExpanded = false; onEdit() }
-                        )
-                        if (canMoveUp) {
-                            DropdownMenuItem(
-                                text = { Text("Move Up") },
-                                leadingIcon = { Icon(Icons.Default.ArrowUpward, contentDescription = null) },
-                                onClick = { menuExpanded = false; onMoveUp() }
-                            )
-                        }
-                        if (canMoveDown) {
-                            DropdownMenuItem(
-                                text = { Text("Move Down") },
-                                leadingIcon = { Icon(Icons.Default.ArrowDownward, contentDescription = null) },
-                                onClick = { menuExpanded = false; onMoveDown() }
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = TraktRed) },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = TraktRed) },
-                            onClick = { menuExpanded = false; onDelete() }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                IconButton(onClick = onToggleComplete, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.DoneAll,
-                        contentDescription = "Quick Complete",
-                        tint = if (isCompleted) StatusCompleted else TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+            IconButton(onClick = onToggleDone, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Default.DoneAll,
+                    contentDescription = "Toggle Done",
+                    tint = if (isDone) StatusDone else TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SeasonInfoTabContent(
     seasonData: SeasonWithLectures,
@@ -761,10 +787,10 @@ private fun SeasonInfoTabContent(
     instructor: String,
     assistant: String,
     links: List<SourceLinkEntity>,
+    selectedLinkIds: Set<Long>,
     onAddLink: () -> Unit,
-    onOpenLink: (String) -> Unit,
-    onEditLink: (SourceLinkEntity) -> Unit,
-    onDeleteLink: (SourceLinkEntity) -> Unit
+    onClickLink: (SourceLinkEntity) -> Unit,
+    onLongClickLink: (SourceLinkEntity) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -803,7 +829,12 @@ private fun SeasonInfoTabContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Chapter Resources (${links.size})", style = MaterialTheme.typography.titleMedium)
+            Column {
+                Text("Chapter Resources (${links.size})", style = MaterialTheme.typography.titleMedium)
+                if (links.isNotEmpty()) {
+                    Text("Long-press to select", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                }
+            }
             OutlinedButton(
                 onClick = onAddLink,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -819,38 +850,33 @@ private fun SeasonInfoTabContent(
             Text("No chapter-specific links yet.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
         } else {
             links.forEach { link ->
+                val isSelected = link.id in selectedLinkIds
                 Surface(
-                    onClick = { onOpenLink(link.url) },
                     shape = RoundedCornerShape(12.dp),
-                    color = BgCard,
-                    border = BorderStroke(1.dp, BorderSubtle),
-                    modifier = Modifier.fillMaxWidth()
+                    color = if (isSelected) TraktRed.copy(alpha = 0.14f) else BgCard,
+                    border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) TraktRed else BorderSubtle),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = { onClickLink(link) },
+                            onLongClick = { onLongClickLink(link) }
+                        )
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
+                        if (isSelected) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = "Selected", tint = TraktRed)
+                        } else {
                             Icon(sourceKindIcon(link.kind), contentDescription = null, tint = SeasonPurpleAccent)
-                            Column {
-                                Text(link.title, style = MaterialTheme.typography.titleMedium)
-                                Text(link.url, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
                         }
-                        Row {
-                            IconButton(onClick = { onEditLink(link) }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = TextSecondary)
-                            }
-                            IconButton(onClick = { onDeleteLink(link) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = TraktRed)
-                            }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(link.title, style = MaterialTheme.typography.titleMedium)
+                            Text(link.url, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

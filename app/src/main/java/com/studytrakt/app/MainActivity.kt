@@ -4,33 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -38,12 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -66,10 +43,6 @@ import com.studytrakt.app.ui.screens.StatisticsScreen
 import com.studytrakt.app.ui.screens.SubjectDetailScreen
 import com.studytrakt.app.ui.theme.BgPrimary
 import com.studytrakt.app.ui.theme.StudyTraktTheme
-import com.studytrakt.app.ui.theme.TextMuted
-import com.studytrakt.app.ui.theme.TextPrimary
-import com.studytrakt.app.ui.theme.TraktRed
-import com.studytrakt.app.ui.theme.TraktRedSoft
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,9 +75,15 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = TopTab.entries.any { it.route == currentRoute }
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+    val allSubjects by viewModel.allSubjects.collectAsStateWithLifecycle()
     val backdrop = rememberLayerBackdrop()
+
+    val activeTab = when {
+        currentRoute == TopTab.HISTORY.route -> TopTab.HISTORY
+        currentRoute == TopTab.STATS.route -> TopTab.STATS
+        else -> TopTab.DASHBOARD
+    }
 
     Box(
         modifier = Modifier
@@ -120,59 +99,56 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
         ) {
             composable(TopTab.DASHBOARD.route) {
                 val state by viewModel.dashboardState.collectAsStateWithLifecycle()
-                Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                    DashboardScreen(
-                        state = state,
-                        activeSession = activeSession,
-                        onStopSession = viewModel::stopActiveStudySession,
-                        onOpenSubject = { subjectId ->
-                            navController.navigate("subject/$subjectId")
-                        },
-                        onOpenEpisode = { lectureId ->
-                            navController.navigate("episode/$lectureId")
-                        },
-                        onAddSubject = { name, desc, teacher, assistant, dept, semester, color, poster, backdrop ->
-                            viewModel.saveSubject(
-                                name = name,
-                                description = desc,
-                                teacherName = teacher,
-                                assistantName = assistant,
-                                department = dept,
-                                semester = semester,
-                                coverColorHex = color,
-                                posterUri = poster,
-                                backdropUri = backdrop
-                            )
-                        },
-                        onChangeLectureStatus = viewModel::changeLectureStatus
-                    )
-                }
+                DashboardScreen(
+                    state = state,
+                    activeSession = activeSession,
+                    onStopSession = viewModel::stopActiveStudySession,
+                    onOpenSubject = { subjectId ->
+                        navController.navigate("subject/$subjectId")
+                    },
+                    onOpenEpisode = { lectureId ->
+                        navController.navigate("episode/$lectureId")
+                    },
+                    onAddSubject = { name, posterUri, color ->
+                        viewModel.saveSubjectSimple(
+                            name = name,
+                            posterUri = posterUri,
+                            coverColorHex = color
+                        )
+                    },
+                    onEditSubjectSimple = { id, name, posterUri, color ->
+                        viewModel.saveSubjectSimple(
+                            id = id,
+                            name = name,
+                            posterUri = posterUri,
+                            coverColorHex = color
+                        )
+                    },
+                    onDeleteSubjects = viewModel::deleteSubjectsByIds,
+                    onChangeLectureStatus = viewModel::changeLectureStatus
+                )
             }
 
             composable(TopTab.HISTORY.route) {
                 val history by viewModel.filteredHistory.collectAsStateWithLifecycle()
                 val filter by viewModel.historyFilter.collectAsStateWithLifecycle()
-                Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                    HistoryScreen(
-                        history = history,
-                        selectedFilter = filter,
-                        onSelectFilter = viewModel::setHistoryFilter,
-                        onOpenEpisode = { lectureId ->
-                            navController.navigate("episode/$lectureId")
-                        }
-                    )
-                }
+                HistoryScreen(
+                    history = history,
+                    selectedFilter = filter,
+                    onSelectFilter = viewModel::setHistoryFilter,
+                    onOpenEpisode = { lectureId ->
+                        navController.navigate("episode/$lectureId")
+                    }
+                )
             }
 
             composable(TopTab.STATS.route) {
                 val stats by viewModel.statisticsState.collectAsStateWithLifecycle()
-                Box(modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars)) {
-                    StatisticsScreen(
-                        state = stats,
-                        activeSession = activeSession,
-                        onStopSession = viewModel::stopActiveStudySession
-                    )
-                }
+                StatisticsScreen(
+                    state = stats,
+                    activeSession = activeSession,
+                    onStopSession = viewModel::stopActiveStudySession
+                )
             }
 
             composable(
@@ -185,6 +161,7 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
 
                 SubjectDetailScreen(
                     subjectWithLectures = subjectWithLectures,
+                    allSubjects = allSubjects,
                     activeSession = activeSession,
                     onBack = { navController.popBackStack() },
                     onOpenSeason = { subjId, seasonId ->
@@ -193,22 +170,8 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
                     onStartSession = { subjId -> viewModel.startStudySession(subjId, null) },
                     onStopSession = viewModel::stopActiveStudySession,
                     onMarkAllStatus = viewModel::markAllSubjectLecturesStatus,
-                    onUpdateSubject = { subj, name, desc, teacher, assistant, dept, semester, color, poster, backdrop ->
-                        viewModel.saveSubject(
-                            id = subj.id,
-                            name = name,
-                            description = desc,
-                            teacherName = teacher,
-                            assistantName = assistant,
-                            department = dept,
-                            semester = semester,
-                            coverColorHex = color,
-                            posterUri = poster,
-                            backdropUri = backdrop,
-                            rating = subj.rating,
-                            notes = subj.notes
-                        )
-                    },
+                    onUpdateSubjectPoster = viewModel::updateSubjectPoster,
+                    onUpdateSubjectMetadata = viewModel::updateSubjectMetadata,
                     onUpdateSubjectRatingAndNotes = viewModel::updateSubjectRatingAndNotes,
                     onDeleteSubject = { subj ->
                         viewModel.deleteSubject(subj) {
@@ -226,7 +189,8 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
                             posterUri = poster
                         )
                     },
-                    onDeleteSeason = viewModel::deleteSeason,
+                    onDeleteSeasons = viewModel::deleteSeasonsByIds,
+                    onMoveSeasonsToSubject = viewModel::moveSeasonsToSubject,
                     onSaveSourceLink = { id, title, url, kind ->
                         viewModel.saveSourceLink(
                             id = id,
@@ -238,7 +202,10 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
                             kind = kind
                         )
                     },
-                    onDeleteSourceLink = viewModel::deleteSourceLink
+                    onDeleteSourceLinks = viewModel::deleteSourceLinksByIds,
+                    onMoveSourceLinksToSeason = { linkIds, targetSeasonId ->
+                        viewModel.moveSourceLinks(linkIds, subjectId, targetSeasonId, null)
+                    }
                 )
             }
 
@@ -297,9 +264,9 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
                             attachmentNote = attach
                         )
                     },
-                    onDeleteLecture = { lec -> viewModel.deleteLecture(lec) },
+                    onDeleteLectures = viewModel::deleteLecturesByIds,
+                    onMoveLecturesToSeason = viewModel::moveLecturesToSeason,
                     onChangeLectureStatus = viewModel::changeLectureStatus,
-                    onMoveLecture = viewModel::moveLecture,
                     onSaveSeasonLink = { id, seasonId, title, url, kind ->
                         viewModel.saveSourceLink(
                             id = id,
@@ -311,7 +278,10 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
                             kind = kind
                         )
                     },
-                    onDeleteSourceLink = viewModel::deleteSourceLink
+                    onDeleteSourceLinks = viewModel::deleteSourceLinksByIds,
+                    onMoveSourceLinksToSubject = { linkIds ->
+                        viewModel.moveSourceLinks(linkIds, subjectId, null, null)
+                    }
                 )
             }
 
@@ -358,42 +328,45 @@ private fun StudyTraktRoot(viewModel: StudyTraktViewModel) {
                         viewModel.saveSourceLink(
                             id = id,
                             subjectId = subjId,
+                            seasonId = null,
                             lectureId = lectureId,
                             title = title,
                             url = url,
                             kind = kind
                         )
                     },
-                    onDeleteLink = viewModel::deleteSourceLink
+                    onDeleteLinks = viewModel::deleteSourceLinksByIds,
+                    onMoveLinksToSubject = { linkIds, subjId ->
+                        viewModel.moveSourceLinks(linkIds, subjId, null, null)
+                    }
                 )
             }
         }
 
-        if (showBottomBar) {
-            GlassNavigationBar(
-                backdrop = backdrop,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-            ) {
-                TopTab.entries.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    GlassNavigationItem(
-                        selected = selected,
-                        label = tab.label,
-                        icon = tab.icon,
-                        onClick = {
-                            if (currentRoute != tab.route) {
-                                navController.navigate(tab.route) {
-                                    popUpTo(TopTab.DASHBOARD.route) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
+        // Fixed global Liquid Glass bottom navigation visible across all screens
+        GlassNavigationBar(
+            backdrop = backdrop,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            TopTab.entries.forEach { tab ->
+                val selected = activeTab == tab
+                GlassNavigationItem(
+                    selected = selected,
+                    label = tab.label,
+                    icon = tab.icon,
+                    onClick = {
+                        if (currentRoute != tab.route) {
+                            navController.navigate(tab.route) {
+                                popUpTo(TopTab.DASHBOARD.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
                             }
                         }
-                    )
-                }
+                    }
+                )
             }
         }
     }
