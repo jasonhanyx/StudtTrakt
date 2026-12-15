@@ -1,10 +1,13 @@
 # Gradle & Android build outputs
+
 .gradle/
 .kotlin/
-build/
-*/build/
-app/build/
-*.apk
+**/build/
+
+# Allow APK files to be committed
+!*.apk
+
+# Other generated Android files
 *.ap_
 *.aab
 *.dex
@@ -33,15 +36,3 @@ desktop.ini
 
 # Logs
 *.log
-.gradle/
-**/build/
-local.properties
-.idea/
-*.iml
-.DS_Store
-.gradle/
-**/build/
-local.properties
-.idea/
-*.iml
-.DS_Store
